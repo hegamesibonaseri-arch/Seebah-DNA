@@ -163,4 +163,8 @@ git push origin main --tags
 
 ## License
 
-No license file is included in this repository. Add one before redistributing the code or binaries.
+MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 hegamesibonaseri-arch.
+
+Bundled third-party dependencies keep their own licenses (librosa ISC, NumPy BSD-3-Clause, SciPy BSD-3-Clause,
+soundfile BSD-3-Clause, google-genai Apache-2.0). The Windows build packages them with
+PyInstaller, so redistribute the resulting `.exe` with those notices intact.
