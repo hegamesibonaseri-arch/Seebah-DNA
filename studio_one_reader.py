@@ -1,9 +1,27 @@
+"""Read tempo/key/sample-rate/track names out of PreSonus Studio One song files.
+
+A `.song` (and `.dawproject`) file is a ZIP archive containing one or more XML
+documents. This module parses them defensively: entry sizes and counts are
+capped, XML depth is bounded, and malformed inputs produce notes instead of
+exceptions.
+"""
+
 import os
 import re
 import zipfile
 import xml.etree.ElementTree as ET
 
 _KEY_RE = re.compile(r"^[A-Ga-g][#b]?(?:\s*(?:maj|major|min|minor|m))?$", re.IGNORECASE)
+
+MAX_XML_ENTRIES = 32
+MAX_XML_BYTES = 8 * 1024 * 1024  # per entry
+MAX_TOTAL_XML_BYTES = 32 * 1024 * 1024
+MAX_XML_DEPTH = 256
+MAX_XML_ELEMENTS = 200_000
+
+# Leaf tags that actually represent a track. Container tags such as "Tracks"
+# and "TrackFolder" must not be reported as tracks.
+_TRACK_TAGS = {"track", "audiotrack", "instrumenttrack", "musictrack", "automationtrack"}
 
 
 def _parse_valid_bpm(raw_val) -> float | None:
@@ -35,6 +53,11 @@ def _parse_valid_key(raw_val) -> str | None:
     return cleaned
 
 
+def _local_tag(tag: str) -> str:
+    """Lower-case local tag name with any {namespace} prefix removed."""
+    return str(tag).rsplit("}", 1)[-1].lower()
+
+
 def read_studio_one_song(song_path: str) -> dict:
     """Extracts tempo, key hints, sample rate, and track names from a Studio One .song file."""
     meta = {
@@ -47,24 +70,59 @@ def read_studio_one_song(song_path: str) -> dict:
         "raw_notes": [],
     }
 
-    if not zipfile.is_zipfile(song_path):
-        meta["raw_notes"].append("File is not a standard ZIP archive; skipping XML parse.")
+    try:
+        if not zipfile.is_zipfile(song_path):
+            meta["raw_notes"].append("File is not a standard ZIP archive; skipping XML parse.")
+            return meta
+    except OSError as exc:
+        meta["raw_notes"].append(f"Could not open project file: {exc}")
         return meta
 
-    with zipfile.ZipFile(song_path, "r") as zf:
+    try:
+        zf = zipfile.ZipFile(song_path, "r")
+    except (zipfile.BadZipFile, OSError) as exc:
+        meta["raw_notes"].append(f"Project archive is unreadable: {exc}")
+        return meta
+
+    doc_xml_text = ""
+    with zf:
         xml_names = [n for n in zf.namelist() if n.lower().endswith(".xml")]
         xml_names.sort(key=lambda n: (0 if os.path.basename(n).lower() == "document.xml" else 1, n.lower()))
+        if len(xml_names) > MAX_XML_ENTRIES:
+            meta["raw_notes"].append(
+                f"Archive contains {len(xml_names)} XML entries; only the first {MAX_XML_ENTRIES} were scanned."
+            )
+            xml_names = xml_names[:MAX_XML_ENTRIES]
 
-        doc_xml_text = ""
+        total_bytes = 0
         for name in xml_names:
             try:
-                raw_bytes = zf.read(name)
-                if os.path.basename(name).lower() == "document.xml":
-                    doc_xml_text = raw_bytes.decode("utf-8", errors="ignore")
-                root = ET.fromstring(raw_bytes)
-                _inspect_xml_element(root, meta)
-            except Exception:
+                info = zf.getinfo(name)
+            except KeyError:
                 continue
+            if info.file_size > MAX_XML_BYTES:
+                meta["raw_notes"].append(f"Skipped oversized XML entry '{name}' ({info.file_size} bytes).")
+                continue
+            total_bytes += info.file_size
+            if total_bytes > MAX_TOTAL_XML_BYTES:
+                meta["raw_notes"].append("Stopped reading XML after the 32 MB safety limit.")
+                break
+
+            try:
+                raw_bytes = zf.read(name)
+            except (zipfile.BadZipFile, RuntimeError, OSError) as exc:
+                meta["raw_notes"].append(f"Could not read '{name}': {exc}")
+                continue
+
+            if os.path.basename(name).lower() == "document.xml" and not doc_xml_text:
+                doc_xml_text = raw_bytes.decode("utf-8", errors="ignore")
+
+            try:
+                root = ET.fromstring(raw_bytes)
+            except ET.ParseError as exc:
+                meta["raw_notes"].append(f"Skipped malformed XML '{name}': {exc}")
+                continue
+            _inspect_xml_tree(root, meta)
 
         if doc_xml_text:
             if meta["bpm"] is None:
@@ -96,8 +154,25 @@ def read_studio_one_song(song_path: str) -> dict:
     return meta
 
 
+def _inspect_xml_tree(root: ET.Element, meta: dict) -> None:
+    """Walk an XML tree iteratively, bounded in depth and element count."""
+    stack: list[tuple[ET.Element, int]] = [(root, 1)]
+    visited = 0
+    while stack:
+        elem, depth = stack.pop()
+        visited += 1
+        if visited > MAX_XML_ELEMENTS:
+            meta["raw_notes"].append("Stopped scanning XML after the 200k element safety limit.")
+            return
+        _inspect_xml_element(elem, meta)
+        if depth >= MAX_XML_DEPTH:
+            continue
+        for child in elem:
+            stack.append((child, depth + 1))
+
+
 def _inspect_xml_element(elem: ET.Element, meta: dict):
-    tag_low = elem.tag.lower()
+    tag_local = _local_tag(elem.tag)
     attribs = {k.lower(): v for k, v in elem.attrib.items()}
 
     if meta["bpm"] is None:
@@ -125,10 +200,7 @@ def _inspect_xml_element(elem: ET.Element, meta: dict):
                     meta["key_hint"] = parsed_key
                     break
 
-    if any(tok in tag_low for tok in ("track", "audiotrack", "instrumenttrack")):
+    if tag_local in _TRACK_TAGS:
         for name_key in ("name", "title"):
             if name_key in attribs and attribs[name_key].strip():
                 meta["tracks"].append(attribs[name_key].strip())
-
-    for child in elem:
-        _inspect_xml_element(child, meta)

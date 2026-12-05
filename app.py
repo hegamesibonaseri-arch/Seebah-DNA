@@ -1,103 +1,28 @@
 import os
-import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
-from analyzer import analyze_target, generate_offline_ideas
+
+import ai_producer
+from analyzer import analyze_target
 from midi_audio_exporter import (
+    MAX_BPM,
+    MIN_BPM,
     export_progression_midi,
     export_progression_preview_wav,
     export_session_pack,
 )
-
-try:
-    from build_secrets import BUNDLED_GEMINI_API_KEY
-except ImportError:
-    BUNDLED_GEMINI_API_KEY = ""
-
-
-def _app_base_dir() -> str:
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(os.path.abspath(sys.executable))
-    return os.path.dirname(os.path.abspath(__file__))
-
-
-def _env_file_path() -> str:
-    return os.path.join(_app_base_dir(), ".env")
-
-
-def load_saved_api_key() -> str:
-    env_path = _env_file_path()
-    if os.path.exists(env_path):
-        try:
-            with open(env_path, "r", encoding="utf-8") as f:
-                for line in f:
-                    stripped = line.strip()
-                    if stripped.startswith("GEMINI_API_KEY="):
-                        val = stripped.split("=", 1)[1].strip().strip('"').strip("'")
-                        if val:
-                            return val
-        except OSError:
-            pass
-    return os.environ.get("GEMINI_API_KEY", "") or BUNDLED_GEMINI_API_KEY
-
-
-def save_api_key_to_env(key: str) -> str:
-    clean_key = key.strip().replace("\r", "").replace("\n", "")
-    env_path = _env_file_path()
-    with open(env_path, "w", encoding="utf-8") as f:
-        f.write(f"GEMINI_API_KEY={repr(clean_key)}\n")
-    return env_path
-
-
-def call_gemini_producer(dna: dict, user_notes: str, api_key: str) -> str:
-    from google import genai
-
-    client = genai.Client(api_key=api_key.strip())
-    stems_info = (
-        f"Detected Stems/Tracks: {', '.join(dna['stems_detected'])}"
-        if dna.get("stems_detected")
-        else "Mode: Full Stereo Mix / Master"
-    )
-    prog_summary = {
-        k: {
-            "bpm": v["bpm"],
-            "key": v["key"],
-            "chords": [c["name"] for c in v["chords"]],
-        }
-        for k, v in dna.get("progressions", {}).items()
-    }
-
-    prompt = f"""
-You are a music producer and creative director. Analyze the extracted DNA of my song and give me
-3 fresh, concrete song creation blueprints in a similar genre and sonic universe so I can produce
-my next track without repeating myself.
-
-EXTRACTED DNA:
-- Source: {dna['filename']} ({dna.get('mode', '')})
-- {stems_info}
-- Tempo: {dna['bpm']} BPM ({dna['tempo_feel']})
-- Key: {dna['key']} (Related keys: {', '.join(dna['related_keys'])})
-- Groove: {dna['pocket_desc']} (Syncopation Index: {dna['syncopation_index']})
-- Balance: {dna['harmonic_pct']}% Harmonic / {dna['percussive_pct']}% Percussive
-- Dynamics: Crest {dna['crest_db']} dB | Approx Loudness {dna['approx_lufs']} LUFS
-- Frequency Bands: {dna['bands']}
-- Suggested Chord Progressions: {prog_summary}
-
-PRODUCER NOTES:
-{user_notes if user_notes.strip() else "Keep raw emotion, groove, and swag; suggest fresh rhythms, chords, and layers."}
-
-Provide:
-1. Quick Diagnosis of Signature Sound
-2. Three New Song Blueprints (Title idea, BPM & Key, Drum/Groove twist, Instruments/VST layers, Chord Progression, Section Arrangement)
-3. Vocal Melody & Lyrical Cadence Ideas
-4. Two Ready-to-Paste Suno / Sketch Prompts
-"""
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-    )
-    return response.text
+from settings import (
+    AI_BASE_URL_ENV,
+    AI_MODEL_ENV,
+    DEFAULT_LOCAL_BASE_URL,
+    ENV_KEY_NAME,
+    ai_base_url,
+    ai_model,
+    load_saved_api_key,
+    sanitize_api_key,
+    save_settings,
+)
 
 
 class SeebahDNAApp:
@@ -110,14 +35,21 @@ class SeebahDNAApp:
 
         self.current_dna = None
         self.base_blueprint_text = ""
+        self._banner_text = ""
+        self._analysis_running = False
+        self._analysis_token = 0
         self.selected_path = tk.StringVar(value="No audio file, Studio One .song, or stems folder selected")
         self.idea_choice_var = tk.StringVar(value="idea_a")
         self.tempo_offset_var = tk.IntVar(value=0)
         self.tempo_readout_var = tk.StringVar(value="Offset: 0 BPM")
         self.api_key_var = tk.StringVar(value=load_saved_api_key())
+        self.ai_endpoint_var = tk.StringVar(value=ai_base_url() or DEFAULT_LOCAL_BASE_URL)
+        self.ai_model_var = tk.StringVar(value=ai_model())
+        self.ai_status_var = tk.StringVar(value="")
         self.status_var = tk.StringVar(value="Ready — Select a WAV/MP3, Studio One .song, or stems folder.")
 
         self._build_ui()
+        self._refresh_ai_status()
 
     def _build_ui(self):
         BG_DARK = "#0D1117"
@@ -183,7 +115,7 @@ class SeebahDNAApp:
         opts_card = tk.Frame(self.root, bg=BG_CARD, padx=16, pady=10, highlightbackground="#30363D", highlightthickness=1)
         opts_card.pack(fill="x", padx=20, pady=(0, 8))
 
-        tk.Label(opts_card, text="2. CREATIVE NOTES & OPTIONAL GEMINI API KEY", font=("Segoe UI", 9, "bold"), fg=GOLD, bg=BG_CARD).pack(anchor="w")
+        tk.Label(opts_card, text="2. CREATIVE NOTES & AI ASSISTANT (LOCAL MODEL OR GEMINI)", font=("Segoe UI", 9, "bold"), fg=GOLD, bg=BG_CARD).pack(anchor="w")
 
         self.notes_entry = tk.Entry(opts_card, bg="#0D1117", fg=TEXT_MAIN, insertbackground=GOLD, font=("Segoe UI", 10), relief="flat")
         self.notes_entry.pack(fill="x", pady=(4, 8), ipady=4)
@@ -194,7 +126,21 @@ class SeebahDNAApp:
 
         tk.Label(api_row, text="Gemini API Key (Optional):", font=("Segoe UI", 9), fg=TEXT_MUTED, bg=BG_CARD).pack(side="left")
         tk.Entry(api_row, textvariable=self.api_key_var, show="*", bg="#0D1117", fg=TEXT_MAIN, insertbackground=GOLD, font=("Segoe UI", 9), width=32, relief="flat").pack(side="left", padx=8, ipady=3)
-        tk.Button(api_row, text="Save Key", command=self.save_key, bg="#21262D", fg=GOLD, font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=3, cursor="hand2").pack(side="left")
+        tk.Button(api_row, text="Save AI Settings", command=self.save_key, bg="#21262D", fg=GOLD, font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=3, cursor="hand2").pack(side="left")
+
+        ai_row = tk.Frame(opts_card, bg=BG_CARD, pady=(6, 0))
+        ai_row.pack(fill="x")
+
+        tk.Label(ai_row, text="Local AI endpoint:", font=("Segoe UI", 9), fg=TEXT_MUTED, bg=BG_CARD).pack(side="left")
+        tk.Entry(ai_row, textvariable=self.ai_endpoint_var, bg="#0D1117", fg=TEXT_MAIN, insertbackground=GOLD, font=("Segoe UI", 9), width=26, relief="flat").pack(side="left", padx=6, ipady=3)
+
+        tk.Label(ai_row, text="Model:", font=("Segoe UI", 9), fg=TEXT_MUTED, bg=BG_CARD).pack(side="left")
+        tk.Entry(ai_row, textvariable=self.ai_model_var, bg="#0D1117", fg=TEXT_MAIN, insertbackground=GOLD, font=("Segoe UI", 9), width=16, relief="flat").pack(side="left", padx=6, ipady=3)
+
+        tk.Button(ai_row, text="Test AI", command=self.test_ai, bg="#21262D", fg=TEXT_MAIN, font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=3, cursor="hand2").pack(side="left")
+
+        self.ai_status_lbl = tk.Label(opts_card, textvariable=self.ai_status_var, font=("Consolas", 8), fg=TEXT_MUTED, bg=BG_CARD, anchor="w")
+        self.ai_status_lbl.pack(fill="x", pady=(4, 0))
 
         action_bar = tk.Frame(self.root, bg=BG_DARK, padx=20, pady=4)
         action_bar.pack(fill="x")
@@ -306,14 +252,16 @@ class SeebahDNAApp:
             "1.0",
             "SEEBAH DNA Ready.\n\n"
             "• Supports WAV, MP3, FLAC, AIFF, multi-stem folders, and PreSonus Studio One .song / .dawproject files.\n"
+            "• AI: any OpenAI-compatible local model (Ollama/LM Studio), Gemini, or the offline engine — press Test AI.\n"
             "• Adjust Tempo Offset (-10 to +10 BPM) before exporting .MID, Pad .WAV, or a complete Session Pack.\n",
         )
 
         tk.Label(self.root, textvariable=self.status_var, bg="#161B22", fg=GOLD, font=("Segoe UI", 9), anchor="w", padx=20, pady=6).pack(fill="x", side="bottom")
 
     def _get_effective_bpm(self, base_bpm: float) -> float:
+        """Tempo shown in the UI and written to exports (single clamp range)."""
         adjusted = float(base_bpm) + float(self.tempo_offset_var.get())
-        return round(max(50.0, min(220.0, adjusted)), 1)
+        return round(max(MIN_BPM, min(MAX_BPM, adjusted)), 1)
 
     def _sync_active_tempo_banner(self):
         offset = int(self.tempo_offset_var.get())
@@ -336,7 +284,7 @@ class SeebahDNAApp:
                 f"{self.idea_choice_var.get().upper()} ({prog['key']})]\n\n"
             )
             self.output_box.delete("1.0", tk.END)
-            self.output_box.insert("1.0", header_prefix + self.base_blueprint_text)
+            self.output_box.insert("1.0", self._banner_text + header_prefix + self.base_blueprint_text)
 
     def _on_tempo_change(self):
         self._sync_active_tempo_banner()
@@ -362,15 +310,78 @@ class SeebahDNAApp:
             self.selected_path.set(folder)
 
     def save_key(self):
-        key_val = self.api_key_var.get().strip()
-        if not key_val:
-            messagebox.showwarning("Empty Key", "Enter a Gemini API key before saving.")
+        """Persist the Gemini key, local endpoint and model to `.env`."""
+        key_val = sanitize_api_key(self.api_key_var.get())
+        endpoint = self.ai_endpoint_var.get().strip()
+        model = self.ai_model_var.get().strip()
+        values = {
+            ENV_KEY_NAME: key_val,
+            AI_BASE_URL_ENV: "" if endpoint == DEFAULT_LOCAL_BASE_URL else endpoint,
+            AI_MODEL_ENV: model,
+        }
+        if not any(values.values()):
+            messagebox.showwarning("Nothing to Save", "Enter a Gemini API key, endpoint, or model first.")
             return
         try:
-            saved_path = save_api_key_to_env(key_val)
-            messagebox.showinfo("Seebah DNA", f"API key saved to:\n{saved_path}")
-        except OSError as exc:
-            messagebox.showerror("Save Error", f"Could not save .env file:\n{exc}")
+            saved_path = save_settings(values)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Save Error", f"Could not write .env:\n{exc}")
+            return
+        self._refresh_ai_status()
+        messagebox.showinfo(
+            "Seebah DNA",
+            f"Settings saved to:\n{saved_path}\n\n"
+            "Local endpoint and model are picked up on the next analysis.\n"
+            "Note: stored in plain text on this machine; environment variables override this file.",
+        )
+
+    def _current_backend(self) -> dict:
+        """Backend implied by the fields on screen.
+
+        A custom endpoint always wins. With the default endpoint we fall back to
+        auto-detection so having a Gemini key but no local server still works:
+        auto picks whichever is actually available.
+        """
+        endpoint = self.ai_endpoint_var.get().strip()
+        model = self.ai_model_var.get().strip()
+        if endpoint and endpoint != DEFAULT_LOCAL_BASE_URL:
+            return {"kind": "local", "base_url": endpoint, "model": model, "api_key": ""}
+
+        backend = ai_producer.resolve_backend()
+        if backend.get("kind") == "local" and model:
+            backend = {**backend, "model": model}
+        typed_key = sanitize_api_key(self.api_key_var.get())
+        if backend.get("kind") == "gemini" and typed_key:
+            backend = {**backend, "api_key": typed_key}
+        return backend
+
+    def _refresh_ai_status(self, probe: bool = False):
+        backend = self._current_backend()
+        text = "AI: " + ai_producer.describe_backend(backend)
+        if probe:
+            text += " · testing..."
+        self.ai_status_var.set(text)
+
+    def test_ai(self):
+        """Probe the configured backend without blocking the UI."""
+        backend = self._current_backend()
+        self.ai_status_var.set("AI: testing " + ai_producer.describe_backend(backend) + " ...")
+
+        def run():
+            try:
+                ok, message = ai_producer.probe_backend(backend)
+            except Exception as exc:  # probe must never crash the UI thread
+                ok, message = False, str(exc)
+            self.root.after(0, lambda: self._show_probe_result(ok, message, backend))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _show_probe_result(self, ok: bool, message: str, backend: dict):
+        self.ai_status_var.set(("AI ready · " if ok else "AI unavailable · ") + ai_producer.describe_backend(backend))
+        if ok:
+            messagebox.showinfo("AI Assistant", message)
+        else:
+            messagebox.showwarning("AI Assistant", message)
 
     def copy_blueprint(self):
         content = self.output_box.get("1.0", tk.END).strip()
@@ -386,40 +397,97 @@ class SeebahDNAApp:
             messagebox.showwarning("No Selection", "Please select an audio file, .song file, or stems folder first.")
             return
 
+        # Read every Tk value here, on the main thread; the worker only receives
+        # plain strings. Re-entrant clicks are ignored while a job is running.
+        if self._analysis_running:
+            return
+        self._analysis_running = True
+        self._analysis_token += 1
+        token = self._analysis_token
+        notes = self.notes_entry.get()
+        backend = self._current_backend()
+
         self.analyze_btn.config(state="disabled")
         self.status_var.set("Analyzing audio / Studio One metadata and building song blueprints...")
+        self.ai_status_var.set("AI: " + ai_producer.describe_backend(backend))
         self.output_box.delete("1.0", tk.END)
         self.output_box.insert("1.0", "Extracting musical DNA... Please wait.\n")
-        threading.Thread(target=self._worker, args=(target,), daemon=True).start()
+        threading.Thread(
+            target=self._worker, args=(target, notes, backend, token), daemon=True
+        ).start()
 
-    def _worker(self, target: str):
+    def _worker(self, target: str, notes: str, backend: dict, token: int):
+        """Background analysis. Never touches Tk widgets; results go back via after()."""
         try:
             dna = analyze_target(target)
-            self.current_dna = dna
-            notes = self.notes_entry.get()
-            api_key = self.api_key_var.get().strip()
+            source = ai_producer.describe_backend(backend)
+            self.root.after(0, lambda: self._set_status_if_current(token, f"Writing song blueprints with {source}..."))
+            result_text, meta = ai_producer.generate_ideas(dna, notes, backend=backend)
+            self.root.after(0, lambda: self._display_result(dna, result_text, meta, token))
+        except Exception as exc:
+            # Bind the message now: `exc` is cleared when the except block ends,
+            # so a lambda closing over it would raise NameError later.
+            message = str(exc)
+            self.root.after(0, lambda: self._display_error(message, token))
 
-            if api_key:
-                self.root.after(0, lambda: self.status_var.set("Generating AI co-producer ideas via Gemini..."))
-                try:
-                    result_text = call_gemini_producer(dna, notes, api_key)
-                except Exception as ai_err:
-                    result_text = f"[Gemini API Note: {ai_err} — Using Offline Engine]\n\n" + generate_offline_ideas(dna, notes)
-            else:
-                result_text = generate_offline_ideas(dna, notes)
+    def _set_status_if_current(self, token: int, message: str):
+        if token == self._analysis_token:
+            self.status_var.set(message)
 
-            self.root.after(0, lambda: self._display_result(result_text))
-        except Exception as e:
-            self.root.after(0, lambda: self._display_error(str(e)))
+    def _fallback_banner(self, dna: dict) -> str:
+        reasons = dna.get("fallback_reasons") or []
+        notes = dna.get("analysis_notes") or []
+        lines: list[str] = []
+        if dna.get("is_fallback") or reasons:
+            lines.append("!! HEADS-UP — SOME VALUES ARE ESTIMATES, NOT MEASUREMENTS !!")
+            lines.extend(f"  - {r}" for r in reasons)
+        if notes:
+            lines.append("Analysis notes:")
+            lines.extend(f"  - {n}" for n in notes)
+        if not lines:
+            return ""
+        return "\n".join(lines) + "\n\n"
 
-    def _display_result(self, text: str):
+    def _source_label(self, meta: dict) -> str:
+        source = (meta or {}).get("source", "offline")
+        model = (meta or {}).get("model")
+        if source == "local":
+            return f"local model ({model})" if model else "local model"
+        if source == "gemini":
+            return "Gemini"
+        return "offline engine"
+
+    def _display_result(self, dna: dict, text: str, meta: dict, token: int):
+        if token != self._analysis_token:
+            return  # a newer analysis superseded this one
+        self._analysis_running = False
+        self.current_dna = dna
         self.base_blueprint_text = text.strip()
+        self._banner_text = self._fallback_banner(dna)
         self.output_box.delete("1.0", tk.END)
-        self.output_box.insert("1.0", self.base_blueprint_text)
+        self.output_box.insert("1.0", self._banner_text + self.base_blueprint_text)
         self.analyze_btn.config(state="normal")
+        source_label = self._source_label(meta)
+        if dna.get("is_fallback"):
+            self.status_var.set(
+                f"Analysis complete via {source_label} (estimated values — see the note at the top)."
+            )
+        else:
+            self.status_var.set(f"Analysis complete via {source_label}.")
+        errors = (meta or {}).get("errors") or []
+        suffix = ""
+        if errors:
+            short_error = errors[0] if len(errors[0]) <= 90 else errors[0][:87] + "..."
+            suffix = f"  |  AI unavailable: {short_error}"
+        self.ai_status_var.set(
+            "AI: " + ai_producer.describe_backend(self._current_backend()) + f"  |  last run: {source_label}{suffix}"
+        )
         self._sync_active_tempo_banner()
 
-    def _display_error(self, err: str):
+    def _display_error(self, err: str, token: int):
+        if token != self._analysis_token:
+            return
+        self._analysis_running = False
         self.analyze_btn.config(state="normal")
         self.status_var.set("Error during analysis.")
         messagebox.showerror("Analysis Error", err)
@@ -442,7 +510,11 @@ class SeebahDNAApp:
             filetypes=[("Standard MIDI File", "*.mid")],
         )
         if save_path:
-            export_progression_midi(prog["chords"], eff_bpm, save_path)
+            try:
+                export_progression_midi(prog["chords"], eff_bpm, save_path)
+            except (OSError, ValueError) as exc:
+                messagebox.showerror("MIDI Export Failed", f"Could not save the MIDI file:\n{exc}")
+                return
             messagebox.showinfo("MIDI Exported", f"Saved chord MIDI ({eff_bpm} BPM) to:\n{save_path}")
 
     def export_wav(self):
@@ -456,7 +528,11 @@ class SeebahDNAApp:
             filetypes=[("WAV Audio", "*.wav")],
         )
         if save_path:
-            export_progression_preview_wav(prog["chords"], eff_bpm, save_path)
+            try:
+                export_progression_preview_wav(prog["chords"], eff_bpm, save_path)
+            except (OSError, ValueError) as exc:
+                messagebox.showerror("WAV Export Failed", f"Could not save the WAV file:\n{exc}")
+                return
             messagebox.showinfo("Preview WAV Exported", f"Saved warm pad sketch ({eff_bpm} BPM) to:\n{save_path}")
 
     def export_blueprint(self):
@@ -469,8 +545,12 @@ class SeebahDNAApp:
             filetypes=[("Text File", "*.txt"), ("Markdown File", "*.md")],
         )
         if save_path:
-            with open(save_path, "w", encoding="utf-8") as f:
-                f.write(content + "\n")
+            try:
+                with open(save_path, "w", encoding="utf-8") as f:
+                    f.write(content + "\n")
+            except OSError as exc:
+                messagebox.showerror("Export Failed", f"Could not save the blueprint:\n{exc}")
+                return
             messagebox.showinfo("Exported", f"Saved blueprint to:\n{save_path}")
 
     def export_pack(self):
@@ -489,14 +569,27 @@ class SeebahDNAApp:
         adjusted_dna["progressions"] = adjusted_progs
 
         pack_dir = os.path.join(base_dir, f"Seebah_DNA_{idea_key}_{int(round(eff_bpm))}bpm")
+        existing = [n for n in os.listdir(pack_dir) if os.path.isfile(os.path.join(pack_dir, n))] if os.path.isdir(pack_dir) else []
+        if existing and not messagebox.askyesno(
+            "Overwrite Session Pack?",
+            f"'{os.path.basename(pack_dir)}' already contains {len(existing)} file(s).\n"
+            "Replace them with this export?",
+        ):
+            self.status_var.set("Session pack export cancelled.")
+            return
+
         content = self.output_box.get("1.0", tk.END).strip()
-        files = export_session_pack(
-            dna=adjusted_dna,
-            idea_key=idea_key,
-            full_blueprint_text=content,
-            user_notes=self.notes_entry.get(),
-            out_dir=pack_dir,
-        )
+        try:
+            files = export_session_pack(
+                dna=adjusted_dna,
+                idea_key=idea_key,
+                full_blueprint_text=content,
+                user_notes=self.notes_entry.get(),
+                out_dir=pack_dir,
+            )
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Session Pack Failed", f"Could not save the session pack:\n{exc}")
+            return
         messagebox.showinfo(
             "Session Pack Exported",
             f"Saved 4 files ({eff_bpm} BPM) to:\n{pack_dir}\n\n"

@@ -1,0 +1,10 @@
+# Minimal lint gate for CI. Keep the rule set focused on real defects.
+line-length = 120
+target-version = "py311"
+
+[lint]
+select = ["E9", "F", "B", "UP032", "C4"]
+ignore = ["E501"]  # long lines are fine in UI strings and prompts
+
+[lint.per-file-ignores]
+"test_seebah_dna.py" = ["B011"]
