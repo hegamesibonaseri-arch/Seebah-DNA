@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEEBAH DNA — Web / Browser Mock-Up</title>
+  <style>
+    :root {
+      --bg-main: #0d1117;
+      --bg-card: #161b22;
+      --bg-panel: #090d12;
+      --border: #30363d;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.14);
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --playing-bg: rgba(212, 175, 55, 0.24);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg-main); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.5; padding: 24px 16px 48px; }
+    .container { max-width: 1020px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .brand { font-family: "Courier New", Courier, monospace; font-size: 1.75rem; font-weight: 700; color: var(--gold); letter-spacing: 1px; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; }
+    .badge { display: inline-block; background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; font-weight: 600; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+    .card-title { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); margin-bottom: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, input[type="text"], input[type="password"] { background: var(--bg-main); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; font-size: 0.92rem; outline: none; }
+    input[type="text"].notes-input { flex: 1; min-width: 260px; }
+    .tempo-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+    .tempo-box label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    input[type="range"] { accent-color: var(--gold); width: 180px; cursor: pointer; }
+    .tempo-readout { font-family: "Consolas", monospace; font-size: 0.88rem; color: var(--gold); font-weight: 700; }
+    button { border: none; border-radius: 7px; padding: 8px 14px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+    .btn-gold { background: var(--gold); color: #0d1117; }
+    .btn-dark { background: #21262d; color: var(--text); border: 1px solid var(--border); }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .metric { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .metric-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
+    .metric-val { font-size: 1.05rem; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .metric-sub { font-size: 0.78rem; color: var(--gold); margin-top: 2px; }
+    .bands-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .band-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .band-head { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--muted); margin-bottom: 5px; }
+    .band-track { height: 7px; background: #1c222b; border-radius: 999px; overflow: hidden; }
+    .band-fill { height: 100%; background: var(--gold); border-radius: 999px; }
+    .idea-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-btn { background: var(--bg-panel); color: var(--muted); border: 1px solid var(--border); padding: 7px 14px; border-radius: 7px; font-weight: 600; }
+    .tab-btn.active { background: var(--gold-soft); color: var(--gold); border-color: var(--gold); }
+    .chord-strip { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .chord-cell { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; text-align: center; cursor: pointer; }
+    .chord-cell.active-bar { background: var(--playing-bg); border-color: var(--gold); }
+    .chord-bar-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .chord-name-lbl { font-size: 1rem; font-weight: 700; color: var(--gold); margin-top: 2px; }
+    pre.blueprint-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; color: var(--text); font-family: "Consolas", monospace; font-size: 0.88rem; white-space: pre-wrap; min-height: 240px; }
+    .status-bar { margin-top: 12px; padding: 8px 12px; background: var(--bg-panel); border-left: 3px solid var(--gold); border-radius: 4px; font-size: 0.85rem; color: var(--muted); }
+    .hint-text { font-size: 0.82rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand">SEEBAH DNA</div>
+        <div class="subtitle">Audio DNA Extractor, Studio One .song Reader &amp; Next-Song Creative Engine</div>
+      </div>
+      <span class="badge">Browser Mock-Up • Web Audio Synth Ready</span>
+    </header>
+    <section class="card">
+      <div class="card-title">1. Sample Track / Studio One .song Profile</div>
+      <div class="row">
+        <select id="presetSelect">
+          <option value="afro_soul">sunset_pocket_bounce.wav — 104.0 BPM, A Minor</option>
+          <option value="studio_one_song">coastal_night_groove.song — 116.0 BPM, E Minor</option>
+        </select>
+        <button class="btn-gold" id="generateBtn" type="button">Analyze &amp; Generate Ideas</button>
+      </div>
+      <div class="hint-text" id="tracksHint"></div>
+    </section>
+    <section class="card">
+      <div class="card-title">2. Creative Notes</div>
+      <div class="row">
+        <input id="notesInput" class="notes-input" type="text" value="Keep the warm sub-bass and pocket; suggest fresh island/Afro-soul rhythms and chords" />
+      </div>
+    </section>
+    <div class="metrics-grid" id="metricsGrid"></div>
+    <div class="bands-strip" id="bandsStrip"></div>
+    <section class="card">
+      <div class="card-title">3. Live Chord Preview &amp; Blueprints</div>
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <div class="idea-tabs">
+          <button class="tab-btn active" data-idea="idea_a" type="button">Idea A</button>
+          <button class="tab-btn" data-idea="idea_b" type="button">Idea B</button>
+          <button class="tab-btn" data-idea="idea_c" type="button">Idea C</button>
+        </div>
+        <div class="row">
+          <button class="btn-gold" id="playBtn" type="button">▶ Play</button>
+          <button class="btn-dark" id="stopBtn" type="button">■ Stop</button>
+          <button class="btn-dark" id="downloadTxtBtn" type="button">Download .TXT</button>
+        </div>
+      </div>
+      <div class="tempo-box">
+        <label for="tempoOffsetSlider">Tempo Offset (-10 to +10 BPM):</label>
+        <input id="tempoOffsetSlider" type="range" min="-10" max="10" step="1" value="0" />
+        <span class="tempo-readout" id="tempoReadout">Offset: 0 BPM → 106 BPM</span>
+      </div>
+      <div class="chord-strip" id="chordStrip"></div>
+      <pre class="blueprint-box" id="blueprintBox"></pre>
+      <div class="status-bar" id="statusBar">Ready.</div>
+    </section>
+  </div>
+  <script>
+    const PRESETS = {
+      afro_soul: {
+        filename: "sunset_pocket_bounce.wav", mode: "Single Track / Master", bpm: 104.0, key: "A Minor",
+        pocket: "Balanced Rhythmic Swing", balance: "58.5% Harmonic / 41.5% Percussive", crest: "10.4 dB", sub: "31.0%",
+        bands: [{ label: "Sub", pct: 31 }, { label: "Low-Mid", pct: 25.5 }, { label: "Presence", pct: 29.5 }, { label: "Highs", pct: 14 }],
+        tracks: ["Kick_Sub_Bus.wav", "MODO_BASS_2_Warm.wav", "Lead_Vocal_Main.wav"],
+        ideas: {
+          idea_a: { label: "IDEA A: SISTER GROOVE", bpm: 106, key: "C Major", chords: [{ name: "Cmaj7", notes: [48,52,55,59] }, { name: "G7", notes: [43,47,50,53] }, { name: "Am7", notes: [57,60,64,67] }, { name: "Fmaj7", notes: [53,57,60,64] }] },
+          idea_b: { label: "IDEA B: CONTRAST SHIFT", bpm: 98, key: "E Minor", chords: [{ name: "Cmaj7", notes: [48,52,55,59] }, { name: "Fmaj7", notes: [53,57,60,64] }, { name: "Em7", notes: [52,55,59,62] }, { name: "B7", notes: [47,51,54,57] }] },
+          idea_c: { label: "IDEA C: UPBEAT CROSSOVER", bpm: 110, key: "D Minor", chords: [{ name: "Cmaj7", notes: [48,52,55,59] }, { name: "Fmaj7", notes: [53,57,60,64] }, { name: "B7", notes: [47,51,54,57] }, { name: "Em7", notes: [52,55,59,62] }] }
+        }
+      },
+      studio_one_song: {
+        filename: "coastal_night_groove.song", mode: "Studio One .song Session", bpm: 116.0, key: "E Minor",
+        pocket: "Highly Syncopated Groove", balance: "52.0% Harmonic / 48.0% Percussive", crest: "9.2 dB", sub: "34.5%",
+        bands: [{ label: "Sub", pct: 34.5 }, { label: "Low-Mid", pct: 23 }, { label: "Presence", pct: 27.5 }, { label: "Highs", pct: 15 }],
+        tracks: ["4x4 Kick", "Sub Anchor", "Pluck Synth"],
+        ideas: {
+          idea_a: { label: "IDEA A: SISTER GROOVE", bpm: 118, key: "G Major", chords: [{ name: "Gmaj7", notes: [55,59,62,66] }, { name: "D7", notes: [50,54,57,60] }, { name: "Em7", notes: [52,55,59,62] }, { name: "Cmaj7", notes: [48,52,55,59] }] },
+          idea_b: { label: "IDEA B: CONTRAST SHIFT", bpm: 110, key: "B Minor", chords: [{ name: "Em7", notes: [52,55,59,62] }, { name: "Cmaj7", notes: [48,52,55,59] }, { name: "Gmaj7", notes: [55,59,62,66] }, { name: "D7", notes: [50,54,57,60] }] },
+          idea_c: { label: "IDEA C: UPBEAT CROSSOVER", bpm: 122, key: "A Minor", chords: [{ name: "Gmaj7", notes: [55,59,62,66] }, { name: "Cmaj7", notes: [48,52,55,59] }, { name: "D7", notes: [50,54,57,60] }, { name: "Em7", notes: [52,55,59,62] }] }
+        }
+      }
+    };
+    let activeIdea = "idea_a", tempoOffset = 0, audioCtx = null, playbackTimer = null, playbackToken = 0;
+    const presetSelect = document.getElementById("presetSelect"), notesInput = document.getElementById("notesInput"),
+      tempoOffsetSlider = document.getElementById("tempoOffsetSlider"), tempoReadout = document.getElementById("tempoReadout"),
+      metricsGrid = document.getElementById("metricsGrid"), bandsStrip = document.getElementById("bandsStrip"),
+      tracksHint = document.getElementById("tracksHint"), chordStrip = document.getElementById("chordStrip"),
+      blueprintBox = document.getElementById("blueprintBox"), statusBar = document.getElementById("statusBar");
+
+    const getEffBpm = (idea) => Math.max(50, Math.min(220, Math.round((idea.bpm + tempoOffset) * 10) / 10));
+    const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+    function stopPlayback() {
+      playbackToken += 1;
+      if (playbackTimer) { clearTimeout(playbackTimer); playbackTimer = null; }
+      document.querySelectorAll(".chord-cell").forEach((el) => el.classList.remove("active-bar"));
+    }
+
+    async function ensureAudio() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      return audioCtx;
+    }
+
+    async function playChord(notes, durSec) {
+      const ctx = await ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime, g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+      g.connect(ctx.destination);
+      notes.forEach((n) => {
+        const o = ctx.createOscillator();
+        o.type = "sine"; o.frequency.setValueAtTime(midiToFreq(n), now);
+        o.connect(g); o.start(now); o.stop(now + durSec + 0.02);
+      });
+    }
+
+    async function playProg() {
+      stopPlayback();
+      const tok = playbackToken;
+      await ensureAudio();
+      if (tok !== playbackToken) return;
+      const idea = PRESETS[presetSelect.value].ideas[activeIdea];
+      const eff = getEffBpm(idea), barSec = (60 / eff) * 4;
+      let idx = 0;
+      function step() {
+        if (tok !== playbackToken || idx >= idea.chords.length) { stopPlayback(); return; }
+        document.querySelectorAll(".chord-cell").forEach((c, i) => c.classList.toggle("active-bar", i === idx));
+        playChord(idea.chords[idx].notes, barSec * 0.95);
+        statusBar.textContent = `Playing Bar ${idx + 1}/4: ${idea.chords[idx].name} @ ${eff} BPM`;
+        idx += 1;
+        playbackTimer = setTimeout(step, barSec * 1000);
+      }
+      step();
+    }
+
+    function render() {
+      stopPlayback();
+      const p = PRESETS[presetSelect.value], idea = p.ideas[activeIdea], eff = getEffBpm(idea);
+      tempoReadout.textContent = `Offset: ${tempoOffset >= 0 ? "+" : ""}${tempoOffset} BPM → ${eff} BPM`;
+      metricsGrid.innerHTML = `
+        <div class="metric"><div class="metric-label">Tempo</div><div class="metric-val">${p.bpm} BPM</div><div class="metric-sub">${p.mode}</div></div>
+        <div class="metric"><div class="metric-label">Key</div><div class="metric-val">${p.key}</div><div class="metric-sub">Sub ${p.sub}</div></div>
+        <div class="metric"><div class="metric-label">Pocket</div><div class="metric-val" style="font-size:0.95rem;">${p.pocket}</div><div class="metric-sub">Crest ${p.crest}</div></div>
+        <div class="metric"><div class="metric-label">Balance</div><div class="metric-val" style="font-size:0.95rem;">${p.balance}</div><div class="metric-sub">${p.tracks.length} tracks</div></div>`;
+      bandsStrip.innerHTML = p.bands.map((b) => `<div class="band-card"><div class="band-head"><span>${b.label}</span><strong>${b.pct}%</strong></div><div class="band-track"><div class="band-fill" style="width:${b.pct}%"></div></div></div>`).join("");
+      tracksHint.textContent = "Tracks: " + p.tracks.join(" • ");
+      chordStrip.innerHTML = idea.chords.map((c, i) => `<div class="chord-cell" data-i="${i}"><div class="chord-bar-lbl">Bar ${i + 1}</div><div class="chord-name-lbl">${c.name}</div></div>`).join("");
+      document.querySelectorAll(".chord-cell").forEach((el, i) => el.addEventListener("click", () => playChord(idea.chords[i].notes, 1.2)));
+      const line = idea.chords.map((c) => c.name).join(" -> ");
+      blueprintBox.textContent = `Source: ${p.filename}\nDirection: ${idea.label}\nTempo & Key: ${eff} BPM in ${idea.key}\nChords: ${line}\nNotes: ${notesInput.value}`;
+      statusBar.textContent = `${idea.label} — ${eff} BPM (${idea.key}) | ${line}`;
+    }
+
+    presetSelect.addEventListener("change", render);
+    document.getElementById("generateBtn").addEventListener("click", render);
+    tempoOffsetSlider.addEventListener("input", () => { tempoOffset = parseInt(tempoOffsetSlider.value, 10) || 0; render(); });
+    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active"); activeIdea = b.dataset.idea; render();
+    }));
+    document.getElementById("playBtn").addEventListener("click", playProg);
+    document.getElementById("stopBtn").addEventListener("click", () => { stopPlayback(); statusBar.textContent = "Stopped."; });
+    document.getElementById("downloadTxtBtn").addEventListener("click", () => {
+      const blob = new Blob([blueprintBox.textContent], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Seebah_DNA_Blueprint.txt"; a.click();
+    });
+    render();
+  </script>
+</body>
+</html>

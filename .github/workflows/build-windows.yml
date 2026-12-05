@@ -1,0 +1,54 @@
+name: Build Seebah DNA Windows App
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: |
+          python -m unittest test_seebah_dna.py -v
+
+      - name: Inject Gemini API Key safely in UTF-8
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python -c "import os, pathlib; key = os.environ.get('GEMINI_API_KEY', ''); pathlib.Path('build_secrets.py').write_text(f'BUNDLED_GEMINI_API_KEY = {key!r}\n', encoding='utf-8')"
+
+      - name: Build SeebahDNA.exe with PyInstaller
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --collect-all librosa --collect-all soundfile --hidden-import studio_one_reader --hidden-import midi_audio_exporter --name "SeebahDNA" app.py
+
+      - name: Upload Windows Executable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeebahDNA-Windows
+          path: dist/SeebahDNA.exe
+
+      - name: Publish SeebahDNA.exe to GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SeebahDNA.exe
+          generate_release_notes: true
