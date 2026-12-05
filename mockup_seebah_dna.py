@@ -2,8 +2,8 @@ import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
 
+from analyzer import build_all_progressions, get_related_keys
 from midi_audio_exporter import (
-    build_chord_progression,
     export_progression_midi,
     export_progression_preview_wav,
     export_session_pack,
@@ -69,14 +69,15 @@ MOCK_PRESETS = {
 
 
 def enrich_mock_dna(raw: dict) -> dict:
+    """Add progressions to a preset using the same code path as a real analysis.
+
+    The mock-up used to rebuild chord logic by hand, so it drifted from the app
+    whenever the analyzer changed. It now shares build_all_progressions() and
+    get_related_keys(), so preset output always matches real output.
+    """
     dna = dict(raw)
-    bpm = dna["bpm"]
-    rel = dna["related_keys"]
-    dna["progressions"] = {
-        "idea_a": {"bpm": round(bpm + 2.0, 1), "key": rel[0], "chords": build_chord_progression(rel[0], "sister")},
-        "idea_b": {"bpm": round(max(72.0, bpm - 6.0), 1), "key": rel[1], "chords": build_chord_progression(rel[1], "contrast")},
-        "idea_c": {"bpm": round(bpm + 6.0, 1), "key": rel[2], "chords": build_chord_progression(rel[2], "upbeat")},
-    }
+    dna["related_keys"] = get_related_keys(dna["key"])
+    dna["progressions"] = build_all_progressions(dna["bpm"], dna["related_keys"])
     return dna
 
 

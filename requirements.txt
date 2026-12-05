@@ -1,6 +1,8 @@
-google-genai>=1.0.0
-librosa>=0.10.2
-soundfile>=0.12.1
-numpy>=1.26.0
-scipy>=1.11.0
-pyinstaller>=6.10.0
+# Pinned for reproducible Windows release builds. Bump deliberately and re-run
+# the test suite (.github/workflows/build-windows.yml runs it on every PR).
+google-genai==1.33.0
+librosa==0.11.0
+soundfile==0.14.0
+numpy==2.4.6
+scipy==1.17.1
+pyinstaller==6.22.3

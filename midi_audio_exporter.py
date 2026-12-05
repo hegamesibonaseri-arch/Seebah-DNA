@@ -1,4 +1,6 @@
+import math
 import os
+import re
 import struct
 from datetime import datetime
 import numpy as np
@@ -15,14 +17,101 @@ NOTE_TO_PC = {
 }
 
 NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+NOTE_NAMES_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+
+# Exportable tempo window. The GUI slider, the MIDI tempo event, and the WAV
+# render all use these two constants so the exported file always matches the
+# tempo shown on screen.
+MIN_BPM = 40.0
+MAX_BPM = 240.0
+
+# Default when a key string is empty/unparseable. Matches analyzer.py's
+# "A Minor" fallback so both modules agree instead of C Major vs A Minor.
+DEFAULT_PC = 9  # A
+DEFAULT_IS_MINOR = True
+
+_KEY_PARSE_RE = re.compile(r"^\s*([A-Ga-g][#b]?)\s*(.*)$")
 
 
 def parse_key(key_str: str) -> tuple[int, bool]:
-    parts = key_str.strip().upper().split()
-    root_token = parts[0] if parts else "C"
-    is_minor = any("MIN" in p for p in parts[1:])
-    pc = NOTE_TO_PC.get(root_token, 0)
-    return pc, is_minor
+    """Parse a key string to (pitch_class, is_minor).
+
+    Accepts spaced and compact forms: "A Minor", "Bb Major", "Eb Minor",
+    "F#m", "Ebm", "Amin", "C maj", "Bb". Flats are enharmonically
+    normalised to pitch classes (Bb -> A# = 10). Empty/unparseable
+    input returns the shared A Minor default (9, True).
+    """
+    if not key_str:
+        return DEFAULT_PC, DEFAULT_IS_MINOR
+    m = _KEY_PARSE_RE.match(str(key_str).strip())
+    if not m:
+        return DEFAULT_PC, DEFAULT_IS_MINOR
+    root_token = m.group(1).upper()
+    if root_token not in NOTE_TO_PC:
+        return DEFAULT_PC, DEFAULT_IS_MINOR
+    rest = m.group(2).upper().replace(" ", "")
+    if rest == "" or rest.startswith("MAJ"):
+        is_minor = False
+    elif rest == "M" or rest.startswith("MIN"):
+        is_minor = True
+    else:
+        # Trailing junk ("Garbage", "A Minor Extra") is not a key.
+        return DEFAULT_PC, DEFAULT_IS_MINOR
+    return NOTE_TO_PC[root_token], is_minor
+
+
+# Pitch classes whose key signatures are conventionally written with flats.
+_FLAT_MAJOR_PCS = {5, 10, 3, 8, 1, 6, 11}   # F Bb Eb Ab Db Gb Cb
+_FLAT_MINOR_PCS = {2, 7, 0, 5, 10, 3, 8}    # D G C F Bb Eb Ab
+
+
+def uses_flats(key_str: str) -> bool:
+    """True when this key should be spelled with flats.
+
+    An explicit accidental in the input wins ("Bb Major"); otherwise the key
+    signature decides, so D Minor yields "Bbmaj7" rather than "A#maj7".
+    """
+    text = str(key_str or "").lower()
+    if "flat" in text:
+        return True
+    m = _KEY_PARSE_RE.match(text)
+    if m and m.group(1).endswith("b"):
+        return True
+    pc, is_minor = parse_key(key_str)
+    return pc in (_FLAT_MINOR_PCS if is_minor else _FLAT_MAJOR_PCS)
+
+
+def _validate_bpm(bpm: float) -> float:
+    try:
+        val = float(bpm)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid BPM value: {bpm!r}") from exc
+    if not math.isfinite(val) or val <= 0:
+        raise ValueError(f"Invalid BPM value: {bpm!r} (must be a positive finite number)")
+    return max(MIN_BPM, min(MAX_BPM, val))
+
+
+def _validate_chords(chords: list[dict]) -> list[dict]:
+    if not chords:
+        raise ValueError("Cannot export an empty chord progression (no chords provided).")
+    for ch in chords:
+        if not isinstance(ch, dict) or not ch.get("midi_notes"):
+            raise ValueError(f"Invalid chord entry (missing midi_notes): {ch!r}")
+    return chords
+
+
+def _chord_suffix(intervals: list[int]) -> str:
+    """Name a seventh chord from its intervals (root, third, fifth, seventh).
+
+    V7 in a major key and the bVII7 in a minor key are dominant sevenths
+    (major third + minor seventh), not major sevenths.
+    """
+    third, seventh = intervals[1], intervals[3]
+    if third == 3:
+        return "m7"
+    if seventh == 10:
+        return "7"
+    return "maj7"
 
 
 def build_chord_progression(key_str: str, style: str = "sister") -> list[dict]:
@@ -48,15 +137,15 @@ def build_chord_progression(key_str: str, style: str = "sister") -> list[dict]:
     elif style == "upbeat":
         degrees = [degrees[0], degrees[3], degrees[1], degrees[2]]
 
+    names = NOTE_NAMES_FLAT if uses_flats(key_str) else NOTE_NAMES_SHARP
     chords = []
-    base_midi = 48 + root_pc
     for deg_offset, intervals in degrees:
-        chord_root = base_midi + deg_offset
-        if chord_root > 64:
-            chord_root -= 12
+        # Keep every chord root inside the same C3-B3 octave so the loop does
+        # not lurch between registers; the old "> 64 then -12" check left some
+        # roots an octave above their neighbours.
+        chord_root = 48 + ((root_pc + deg_offset) % 12)
         midi_notes = [chord_root + iv for iv in intervals]
-        chord_label = f"{NOTE_NAMES_SHARP[(root_pc + deg_offset) % 12]}{'m7' if intervals[1] == 3 else 'maj7'}"
-        chords.append({"name": chord_label, "midi_notes": midi_notes})
+        chords.append({"name": f"{names[(root_pc + deg_offset) % 12]}{_chord_suffix(intervals)}", "midi_notes": midi_notes})
 
     return chords
 
@@ -72,8 +161,10 @@ def _vlq(value: int) -> bytes:
 
 
 def export_progression_midi(chords: list[dict], bpm: float, out_mid_path: str, beats_per_chord: int = 4):
+    chords = _validate_chords(chords)
+    bpm = _validate_bpm(bpm)
     tpb = 480
-    tempo_us = int(round(60_000_000 / max(40.0, min(240.0, bpm))))
+    tempo_us = int(round(60_000_000 / bpm))
     events: list[tuple[int, bytes]] = []
 
     events.append((0, b"\xff\x51\x03" + struct.pack(">I", tempo_us)[1:]))
@@ -113,7 +204,9 @@ def export_progression_midi(chords: list[dict], bpm: float, out_mid_path: str, b
 
 
 def export_progression_preview_wav(chords: list[dict], bpm: float, out_wav_path: str, beats_per_chord: int = 4, sr: int = 44100):
-    sec_per_beat = 60.0 / max(40.0, min(240.0, bpm))
+    chords = _validate_chords(chords)
+    bpm = _validate_bpm(bpm)
+    sec_per_beat = 60.0 / bpm
     chord_sec = beats_per_chord * sec_per_beat
     total_samples = int(round(len(chords) * chord_sec * sr))
     stereo = np.zeros((total_samples, 2), dtype=np.float64)
@@ -147,7 +240,7 @@ def export_progression_preview_wav(chords: list[dict], bpm: float, out_wav_path:
         stereo[start_idx:end_idx, 0] += pad_l * env
         stereo[start_idx:end_idx, 1] += pad_r * env
 
-    peak = np.max(np.abs(stereo))
+    peak = float(np.max(np.abs(stereo))) if stereo.size else 0.0
     if peak > 0.85:
         stereo = stereo * (0.85 / peak)
 
@@ -163,9 +256,9 @@ def export_session_pack(
     out_dir: str,
 ) -> dict:
     prog = dna["progressions"][idea_key]
-    bpm = prog["bpm"]
+    bpm = _validate_bpm(prog["bpm"])
+    chords = _validate_chords(prog["chords"])
     key_name = prog["key"]
-    chords = prog["chords"]
     chord_str = " -> ".join(c["name"] for c in chords)
 
     idea_labels = {
@@ -182,6 +275,8 @@ def export_session_pack(
     wav_path = os.path.join(out_dir, f"02_{slug}_Pad_Sketch_{bpm_tag}.wav")
     md_path = os.path.join(out_dir, f"03_{slug}_Session_Sheet.md")
     txt_path = os.path.join(out_dir, f"04_{slug}_Full_Blueprint.txt")
+
+    clobbered = [p for p in (mid_path, wav_path, md_path, txt_path) if os.path.exists(p)]
 
     export_progression_midi(chords, bpm, mid_path)
     export_progression_preview_wav(chords, bpm, wav_path)
@@ -203,7 +298,7 @@ def export_session_pack(
 
     session_md = f"""# SEEBAH DNA — Studio One Session Sheet
 **Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M')}  
-**Reference Source:** `{dna['filename']}`  
+**Reference Source:** `{dna.get('filename', 'Unknown source')}`  
 **Blueprint Direction:** `{slug.replace('_', ' ')}`
 
 ---
@@ -212,9 +307,9 @@ def export_session_pack(
 | Parameter | Value |
 | :--- | :--- |
 | **Target Tempo** | **{bpm} BPM** |
-| **Target Key** | **{key_name}** (Reference Key: {dna['key']}) |
+| **Target Key** | **{key_name}** (Reference Key: {dna.get('key', 'n/a')}) |
 | **Time Signature** | 4/4 |
-| **Groove Feel** | {dna['pocket_desc']} |
+| **Groove Feel** | {dna.get('pocket_desc', 'n/a')} |
 | **Chord Loop** | `{chord_str}` |
 | **MIDI File** | `{os.path.basename(mid_path)}` |
 | **Pad Sketch WAV** | `{os.path.basename(wav_path)}` |
@@ -261,4 +356,5 @@ def export_session_pack(
         "wav": wav_path,
         "md": md_path,
         "txt": txt_path,
+        "overwritten": clobbered,
     }
