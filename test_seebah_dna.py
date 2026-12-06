@@ -639,7 +639,17 @@ class TestPromptSafety(unittest.TestCase):
     def test_strip_source_identity_removes_filenames(self):
         out = prompt_safety.strip_source_identity("recreate sunset_pocket_bounce.wav exactly", "sunset_pocket_bounce.wav")
         self.assertNotIn("sunset_pocket_bounce", out)
-        self.assertIn("recreate", out)
+        self.assertEqual(out, "recreate exactly")
+
+    def test_strip_source_identity_keeps_surrounding_words(self):
+        out = prompt_safety.strip_source_identity("warm groove from C:/Music/Sunset_Pocket_Bounce.wav, keep it", "Sunset_Pocket_Bounce.wav")
+        self.assertIn("warm groove from", out)
+        self.assertIn("keep it", out)
+        self.assertNotIn(".wav", out.lower())
+
+    def test_sanitize_drops_descriptors_with_paths(self):
+        cleaned = prompt_safety.sanitize_descriptors(["warm bass", "warm groove from C:/Music/take_3.wav", "live drums"])
+        self.assertEqual(cleaned, ["warm bass", "live drums"])
 
     def test_enforce_limit_is_word_safe(self):
         text = "alpha beta gamma delta epsilon"

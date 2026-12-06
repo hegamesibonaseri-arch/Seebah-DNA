@@ -64,8 +64,10 @@ _IMITATION_RE = re.compile("|".join(_IMITATION_PATTERNS), re.IGNORECASE)
 
 # Filenames/extensions are stripped so the reference track identity never leaks
 # into a prompt.
+# No spaces in the character class: a match must be a single path/filename token,
+# otherwise ordinary words in front of the filename get eaten with it.
 _AUDIO_EXT_RE = re.compile(
-    r"[\w\-. ()]+\.(?:wav|wave|mp3|flac|aiff|aif|ogg|m4a|aac|song|dawproject)\b",
+    r"[\w\-.()/\\:]{1,200}\.(?:wav|wave|mp3|flac|aiff|aif|ogg|m4a|aac|song|dawproject)\b",
     re.IGNORECASE,
 )
 
@@ -97,10 +99,12 @@ def strip_source_identity(text: str, source_name: str = "") -> str:
     cleaned = text or ""
     if source_name:
         stem = source_name.rsplit(".", 1)[0]
-        for variant in {source_name, stem, source_name.replace("_", " "), stem.replace("_", " ")}:
+        variants = {source_name, stem, source_name.replace("_", " "), stem.replace("_", " ")}
+        for variant in sorted(variants, key=len, reverse=True):
             if len(variant) >= 4:
                 cleaned = re.sub(re.escape(variant), "", cleaned, flags=re.IGNORECASE)
     cleaned = _AUDIO_EXT_RE.sub("", cleaned)
+    cleaned = re.sub(r"\s+([,;])", r"\1", cleaned)
     return re.sub(r"\s{2,}", " ", cleaned).strip(" ,;-")
 
 
@@ -110,7 +114,9 @@ def sanitize_descriptors(items: list[str]) -> list[str]:
     out: list[str] = []
     for item in items:
         text = re.sub(r"\s+", " ", str(item)).strip(" ,;")
-        if not text or not is_safe(text):
+        # A descriptor that carries a filename or path is a reference track, not an
+        # attribute — drop it whole rather than leaving orphaned words behind.
+        if not text or not is_safe(text) or _AUDIO_EXT_RE.search(text) or re.search(r"[\\/]", text):
             continue
         key = text.lower()
         if key in seen:
