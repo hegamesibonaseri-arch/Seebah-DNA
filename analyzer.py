@@ -2,6 +2,7 @@ import os
 import numpy as np
 import librosa
 from studio_one_reader import read_studio_one_song
+import prompt_pack
 from midi_audio_exporter import build_chord_progression, parse_key, uses_flats
 
 KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -486,6 +487,9 @@ def generate_offline_ideas(dna: dict, user_notes: str = "") -> str:
 
     notes_line = f'\nProducer Focus Note: "{user_notes.strip()}"\n' if user_notes.strip() else ""
 
+    frendo_dna = {**dna, "progressions": progressions}
+    frendo_block = prompt_pack.format_pack_text(frendo_dna)
+
     return f"""====================================================================
 SEEBAH DNA — CREATIVE PRODUCTION BLUEPRINT
 Source Analyzed: {dna.get('filename', 'Unknown source')}
@@ -520,7 +524,7 @@ IDEA C: "THE UPBEAT CROSSOVER" (Radio / Lift Energy)
 • Rhythmic Twist: Four-on-the-floor pulse paired with syncopated vocal/melodic phrasing and bright plucks.
 
 --------------------------------------------------------------------
-3. READY-TO-PASTE SUNO / SKETCH PROMPT
+3. FRENDO — AI MUSIC PROMPT PACK (paste-ready, no audio generated)
 --------------------------------------------------------------------
-"{prog_a['bpm']} BPM, {prog_a['key']}, chords {chords_a_str}, warm Afro-Soul and island groove, deep sub-bass, syncopated percussion, warm pads and acoustic/guitar layers, emotional vocals, raw groove"
+{frendo_block}
 """

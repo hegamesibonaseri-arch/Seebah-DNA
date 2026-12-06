@@ -4,7 +4,10 @@ Audio DNA Extractor, Studio One `.song` Metadata Reader, Chord MIDI/WAV Sketcher
 
 Point it at a master, a stem folder, or a PreSonus Studio One project and it returns tempo, key, groove and
 mix-balance DNA plus three fresh song directions with chord progressions you can export as MIDI, a warm pad
-WAV, or a full session pack (`.mid` + `.wav` + session sheet `.md` + blueprint `.txt`).
+WAV, or a full session pack (`.mid` + `.wav` + session sheet `.md` + blueprint `.txt` + Frendo prompt pack).
+
+**Frendo** turns each idea into a paste-ready prompt pack — Style, Exclude, Title and a structure skeleton —
+for whatever hosted AI music generator you use. Text only: no API, no automation, no uploads.
 
 📖 **[User manual → USER_MANUAL.md](USER_MANUAL.md)** — install, screen walkthrough, reading results, exports,
 AI backend setup (Ollama / Gemini), settings and troubleshooting.
@@ -54,6 +57,29 @@ analyzed; the project's tempo still wins. With no audio the app falls back to a 
   Gemini prompt label it as such.
 - Keys are spelled to match the key signature: `Bb Major` produces `Bbmaj7`, `F7`, `Gm7`, `Ebmaj7`.
   Dominant sevenths are named `7`, not `maj7`.
+
+## Frendo — AI music prompt pack
+
+Frendo is the built-in prompt builder. It takes the same idea the rest of the app uses (tempo offset, key,
+chords, detected stems) and renders four plain-text fields:
+
+| Field | Limit | Content |
+| :--- | :--- | :--- |
+| **Style** | 1,000 chars (target ~300) | 8–15 comma-separated attribute tags: genre, key, tempo, low end, groove, instrumentation, vocal type, production |
+| **Exclude** | 1,000 chars | Bare nouns you do not want (`trap, EDM drops, heavy autotune`) |
+| **Title** | 100 chars | A short, neutral working title (the source filename is stripped) |
+| **Lyrics / Structure** | 5,000 chars | Section tags only (`[Intro]`, `[Verse 1 | Lead Vocal]`, …) — no lyric lines |
+
+Use **Copy Frendo Prompt** for the selected idea, or **Export Frendo .md**. Every session pack also gets a
+`05_…_Frendo_Prompts.md` file. The blueprint's section 3 shows the same pack inline.
+
+Safety layer (`prompt_safety.py`): real artist/band/producer names from a built-in blocklist and imitation
+phrasing ("in the style of", "sounds like") are stripped, reference filenames are removed, duplicate tags
+are collapsed, and limits are enforced. The generator is deterministic and fully offline.
+
+Frendo does **not** call, automate, or scrape any music service — there is no API integration and no
+unofficial wrapper. What you paste is your choice, and ownership of anything a service generates is set by
+that service's terms and your plan. Read [`NOTICE.md`](NOTICE.md) before publishing AI-generated material.
 
 ## AI assistant (optional)
 
@@ -119,15 +145,17 @@ SEEBAH_AI_TIMEOUT=300
 
 ```powershell
 python -m unittest test_seebah_dna.py -v
-python -m compileall analyzer.py app.py ai_producer.py midi_audio_exporter.py settings.py studio_one_reader.py
+python -m compileall analyzer.py app.py ai_producer.py midi_audio_exporter.py settings.py studio_one_reader.py prompt_pack.py prompt_safety.py
 ```
 
-78 tests cover key parsing/spelling for all 24 keys, chord voicing and naming, key estimation, input
+97 tests cover key parsing/spelling for all 24 keys, chord voicing and naming, key estimation, input
 dispatch (missing/unsupported/corrupt/nested/recursive folders), exporter validation and MIDI structure,
 `.song` reader hardening, session-pack overwrite reporting, `.env` round-trips and permissions, offline
 blueprint robustness, Gemini model fallback, and the local AI backend exercised against a real
 OpenAI-compatible HTTP server (endpoint normalisation, model auto-detection, bearer auth, Ollama-native
-responses, error messages, backend precedence, and offline fallback).
+responses, error messages, backend precedence, and offline fallback). The Frendo suite covers the artist
+blocklist and imitation regexes, filename stripping, tag sanitising, character limits, instrumental vs
+vocal branches, determinism, and the pack's presence in both the blueprint and the session pack.
 
 ## Releases (`v*` version tags)
 
@@ -150,6 +178,8 @@ git push origin main --tags
 | `studio_one_reader.py` | Defensive ZIP/XML reader for `.song` / `.dawproject` |
 | `settings.py` | AI backend/endpoint/key resolution and `.env` storage (no Tkinter, so it is testable) |
 | `ai_producer.py` | Prompt, local OpenAI-compatible client, Gemini client, backend selection, offline fallback |
+| `prompt_pack.py` | Frendo: style/exclude/title/lyrics builders, pack rendering, limits |
+| `prompt_safety.py` | Artist blocklist, imitation regexes, filename stripping, tag sanitising, hard limits |
 | `test_seebah_dna.py` | Unit tests |
 
 ## Troubleshooting
@@ -163,10 +193,14 @@ git push origin main --tags
 | `Nothing is listening at ...` | Start the model server (`ollama serve`) or change the endpoint. |
 | Local model is very slow | Use a smaller model (`llama3.2:3b`) or raise `SEEBAH_AI_TIMEOUT`. |
 | Exported tempo differs from screen | Should not happen: the GUI, MIDI tempo event, and WAV render share one clamp window (40–240 BPM). |
+| **Copy Frendo Prompt** says "No Analysis Yet" | Run **ANALYZE & GENERATE IDEAS** first; Frendo builds from the current DNA. |
+| A tag you typed is missing from the prompt | It was filtered as unsafe (real artist name or imitation phrasing) or duplicated. |
 
 ## License
 
 MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 hegamesibonaseri-arch.
+
+Independence, trademark, and AI-service terms: see [`NOTICE.md`](NOTICE.md).
 
 Bundled third-party dependencies keep their own licenses (librosa ISC, NumPy BSD-3-Clause, SciPy BSD-3-Clause,
 soundfile BSD-3-Clause, google-genai Apache-2.0). The Windows build packages them with

@@ -11,6 +11,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import ai_producer
+import prompt_pack
+import prompt_safety
 import settings
 import studio_one_reader
 from analyzer import (
@@ -515,7 +517,24 @@ class TestExporterValidation(unittest.TestCase):
         first = export_session_pack(dna, "idea_a", "blueprint", "notes", out_dir)
         self.assertEqual(first["overwritten"], [])
         second = export_session_pack(dna, "idea_a", "blueprint", "notes", out_dir)
-        self.assertEqual(len(second["overwritten"]), 4)
+        self.assertEqual(len(second["overwritten"]), 5)
+
+    def test_session_pack_includes_frendo_prompt_file(self):
+        dna = {
+            "filename": "demo.wav",
+            "bpm": 100.0,
+            "key": "A Minor",
+            "pocket_desc": "pocket",
+            "stems_detected": [],
+            "progressions": {"idea_a": {"bpm": 100.0, "key": "C Major", "chords": self.chords}},
+        }
+        out_dir = os.path.join(self.tmp.name, "frendo_pack")
+        files = export_session_pack(dna, "idea_a", "blueprint", "notes", out_dir)
+        self.assertTrue(os.path.exists(files["frendo"]))
+        with open(files["frendo"], encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("FRENDO", text)
+        self.assertIn("STYLE (", text)
 
 
 class TestStudioOneReaderHardening(unittest.TestCase):
@@ -588,6 +607,148 @@ class TestOfflineIdeas(unittest.TestCase):
     def test_notes_are_included(self):
         text = generate_offline_ideas({"bpm": 90, "key": "C Major"}, "keep it warm")
         self.assertIn("keep it warm", text)
+
+    def test_blueprint_contains_frendo_section(self):
+        text = generate_offline_ideas({"bpm": 104, "key": "A Minor"}, "warm")
+        self.assertIn("FRENDO", text)
+        self.assertIn("STYLE (", text)
+        self.assertIn("EXCLUDE (", text)
+        self.assertNotIn("READY-TO-PASTE", text)
+
+
+class TestPromptSafety(unittest.TestCase):
+    def test_clean_attributes_pass(self):
+        self.assertTrue(prompt_safety.is_safe("afro-soul, warm sub-bass, C Major, 104 BPM"))
+
+    def test_artist_blocklist_catches_names(self):
+        for text in ("in the style of Drake", "sounds like Beyoncé", "a Bob Marley vibe", "Burna Boy energy"):
+            with self.subTest(text=text):
+                self.assertFalse(prompt_safety.is_safe(text))
+        self.assertIn("drake", prompt_safety.find_artist_mentions("in the style of Drake"))
+
+    def test_imitation_phrases(self):
+        self.assertIn("in the style of", prompt_safety.find_imitation_phrases("In the Style of someone"))
+        self.assertIn("sounds like", prompt_safety.find_imitation_phrases("it sounds like that track"))
+        self.assertEqual(prompt_safety.find_imitation_phrases("afrobeat groove"), [])
+
+    def test_sanitize_drops_unsafe_and_duplicates(self):
+        tags = ["afro-soul", "in the style of Drake", "Afro-Soul", "warm bass", "sounds like Beyoncé"]
+        cleaned = prompt_safety.sanitize_descriptors(tags)
+        self.assertEqual(cleaned, ["afro-soul", "warm bass"])
+
+    def test_strip_source_identity_removes_filenames(self):
+        out = prompt_safety.strip_source_identity("recreate sunset_pocket_bounce.wav exactly", "sunset_pocket_bounce.wav")
+        self.assertNotIn("sunset_pocket_bounce", out)
+        self.assertEqual(out, "recreate exactly")
+
+    def test_strip_source_identity_keeps_surrounding_words(self):
+        out = prompt_safety.strip_source_identity("warm groove from C:/Music/Sunset_Pocket_Bounce.wav, keep it", "Sunset_Pocket_Bounce.wav")
+        self.assertIn("warm groove from", out)
+        self.assertIn("keep it", out)
+        self.assertNotIn(".wav", out.lower())
+
+    def test_sanitize_drops_descriptors_with_paths(self):
+        cleaned = prompt_safety.sanitize_descriptors(["warm bass", "warm groove from C:/Music/take_3.wav", "live drums"])
+        self.assertEqual(cleaned, ["warm bass", "live drums"])
+
+    def test_enforce_limit_is_word_safe(self):
+        text = "alpha beta gamma delta epsilon"
+        out = prompt_safety.enforce_limit(text, 20)
+        self.assertLessEqual(len(out), 20)
+        self.assertTrue(out.endswith("gamma") or out.endswith("delta"))
+        self.assertEqual(prompt_safety.enforce_limit("short", 100), "short")
+
+
+class TestFrendoPack(unittest.TestCase):
+    def _dna(self):
+        return {
+            "filename": "sunset_pocket_bounce.wav",
+            "bpm": 104.0,
+            "key": "A Minor",
+            "related_keys": ["C Major", "E Minor", "G Major"],
+            "tempo_feel": "Mid-tempo Pocket (Afrobeats / Afro-Soul / Island Reggae Groove)",
+            "pocket_desc": "Relaxed swing with rounded edges",
+            "harmonic_pct": 58.0,
+            "percussive_pct": 42.0,
+            "bands": {"Sub (20-90Hz)": 41.0, "Bass (90-250Hz)": 22.0, "Mids (250-2kHz)": 25.0, "Highs (2k-10kHz)": 12.0},
+            "stems_detected": ["Kick.wav", "Snare.wav", "Bass.wav", "Lead_Vocal.wav"],
+            "progressions": {
+                "idea_a": {"bpm": 106.0, "key": "C Major", "chords": ["Cmaj7", "G7", "Am7", "Fmaj7"]},
+                "idea_b": {"bpm": 98.0, "key": "E Minor", "chords": ["Em7", "C#m7b5", "Cmaj7"]},
+                "idea_c": {"bpm": 112.0, "key": "G Major", "chords": ["Gmaj7", "Bm7", "Em9"]},
+            },
+        }
+
+    def test_pack_has_three_ideas(self):
+        pack = prompt_pack.build_pack(self._dna())
+        self.assertEqual(list(pack), ["idea_a", "idea_b", "idea_c"])
+
+    def test_style_lengths_and_tag_counts(self):
+        for idea in prompt_pack.build_pack(self._dna()).values():
+            with self.subTest(idea=idea["idea"]):
+                self.assertLessEqual(len(idea["style"]), prompt_pack.STYLE_HARD_LIMIT)
+                self.assertGreaterEqual(len(idea["style"]), 40)
+                self.assertLessEqual(len(idea["exclude"]), prompt_pack.EXCLUDE_HARD_LIMIT)
+                tags = [t.strip() for t in idea["style"].split(",") if t.strip()]
+                self.assertTrue(8 <= len(tags) <= 15, f"{len(tags)} tags")
+                self.assertEqual(len(tags), len({t.lower() for t in tags}), "duplicate tags")
+                self.assertIn(str(int(idea["bpm"])), idea["style"])
+
+    def test_genre_is_front_loaded(self):
+        idea = prompt_pack.build_idea_pack(self._dna(), "idea_a")
+        first = idea["style"].split(",")[0].strip().lower()
+        self.assertTrue(any(word in first for word in ("soul", "reggae", "afro", "pop", "r&b", "gospel")))
+
+    def test_source_identity_is_stripped(self):
+        dna = self._dna()
+        dna["stems_detected"] = ["Drake_vocal.wav", "Beyonce_lead.wav", "Kick.wav"]
+        blob = prompt_pack.format_pack_text(dna).lower()
+        for name in ("drake", "beyonce", "beyoncé", "sunset_pocket_bounce"):
+            self.assertNotIn(name, blob)
+
+    def test_titles_are_short_and_distinct(self):
+        titles = [idea["title"] for idea in prompt_pack.build_pack(self._dna()).values()]
+        self.assertEqual(len(titles), len(set(titles)))
+        for title in titles:
+            self.assertLessEqual(len(title), prompt_pack.TITLE_HARD_LIMIT)
+            self.assertNotIn("_", title)
+            self.assertNotIn(".wav", title.lower())
+
+    def test_lyrics_limits_and_structure(self):
+        idea = prompt_pack.build_idea_pack(self._dna(), "idea_a")
+        self.assertLessEqual(len(idea["lyrics"]), prompt_pack.LYRICS_HARD_LIMIT)
+        self.assertIn("vocal", idea["lyrics"].lower())
+        self.assertIn("[", idea["lyrics"])
+
+    def test_instrumental_path_has_no_singer_tags(self):
+        dna = self._dna()
+        dna["stems_detected"] = ["Kick.wav", "Snare.wav", "Bass.wav", "Guitar.wav"]
+        idea = prompt_pack.build_idea_pack(dna, "idea_a")
+        style = idea["style"].lower()
+        for word in ("vocal", "harmonies", "singer", "choir"):
+            self.assertNotIn(word, style)
+        self.assertIn("instrumental", style)
+        self.assertIn("vocals", idea["exclude"])
+        self.assertIn("singing", idea["exclude"])
+        self.assertTrue(idea["lyrics"].startswith("[Intro | Instrumental]"))
+
+    def test_pack_is_deterministic(self):
+        self.assertEqual(prompt_pack.format_pack_text(self._dna()), prompt_pack.format_pack_text(self._dna()))
+
+    def test_rendered_text_has_disclaimer(self):
+        text = prompt_pack.format_pack_text(self._dna())
+        self.assertIn("FRENDO", text)
+        self.assertIn(prompt_pack.DISCLAIMER.split(".")[0], text)
+        self.assertIn("STYLE (", text)
+        self.assertIn("EXCLUDE (", text)
+        self.assertIn("TITLE", text)
+
+    def test_partial_dna_does_not_raise(self):
+        pack = prompt_pack.build_pack({"bpm": 100, "key": "A Minor"})
+        self.assertEqual(list(pack), ["idea_a"])
+        self.assertIn("100", pack["idea_a"]["style"])
+
+
 
 
 class TestSettings(unittest.TestCase):

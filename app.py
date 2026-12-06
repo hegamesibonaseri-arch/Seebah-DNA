@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
 
 import ai_producer
+import prompt_pack
 from analyzer import analyze_target
 from midi_audio_exporter import (
     MAX_BPM,
@@ -15,6 +16,7 @@ from midi_audio_exporter import (
 from settings import (
     AI_BASE_URL_ENV,
     AI_MODEL_ENV,
+    APP_VERSION,
     DEFAULT_LOCAL_BASE_URL,
     ENV_KEY_NAME,
     ai_base_url,
@@ -28,8 +30,8 @@ from settings import (
 class SeebahDNAApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("SEEBAH DNA — Song Analyzer & Creative Studio")
-        self.root.geometry("980x830")
+        self.root.title(f"SEEBAH DNA v{APP_VERSION} — Song Analyzer & Creative Studio")
+        self.root.geometry("980x880")
         self.root.minsize(780, 640)
         self.root.configure(bg="#0D1117")
 
@@ -61,7 +63,7 @@ class SeebahDNAApp:
         header = tk.Frame(self.root, bg=BG_DARK, pady=12, padx=20)
         header.pack(fill="x")
 
-        tk.Label(header, text="SEEBAH DNA", font=("Courier New", 22, "bold"), fg=GOLD, bg=BG_DARK).pack(side="left")
+        tk.Label(header, text=f"SEEBAH DNA {APP_VERSION}", font=("Courier New", 22, "bold"), fg=GOLD, bg=BG_DARK).pack(side="left")
         tk.Label(
             header,
             text="  |  Audio DNA, Studio One .song Reader & MIDI/WAV Sketch Exporter",
@@ -232,6 +234,21 @@ class SeebahDNAApp:
             cursor="hand2",
         ).pack(side="left")
 
+        frendo_bar = tk.Frame(self.root, bg=BG_CARD, padx=14, pady=6, highlightbackground="#30363D", highlightthickness=1)
+        frendo_bar.pack(fill="x", padx=20, pady=(2, 4))
+
+        tk.Label(frendo_bar, text="Frendo — AI music prompt pack:", font=("Segoe UI", 9, "bold"), fg=GOLD, bg=BG_CARD).pack(side="left")
+        tk.Label(
+            frendo_bar,
+            text="Style · Exclude · Title · Structure, ready to paste — text only, no audio generated",
+            font=("Segoe UI", 8),
+            fg=TEXT_MUTED,
+            bg=BG_CARD,
+        ).pack(side="left", padx=8)
+
+        tk.Button(frendo_bar, text="Export Frendo .md", command=self.export_frendo, bg="#21262D", fg=TEXT_MAIN, font=("Segoe UI", 9), relief="flat", padx=10, pady=5, cursor="hand2").pack(side="right")
+        tk.Button(frendo_bar, text="Copy Frendo Prompt", command=self.copy_frendo, bg="#21262D", fg=GOLD, font=("Segoe UI", 9, "bold"), relief="flat", padx=10, pady=5, cursor="hand2").pack(side="right", padx=(0, 4))
+
         out_frame = tk.Frame(self.root, bg=BG_DARK, padx=20, pady=8)
         out_frame.pack(fill="both", expand=True)
 
@@ -253,6 +270,7 @@ class SeebahDNAApp:
             "SEEBAH DNA Ready.\n\n"
             "• Supports WAV, MP3, FLAC, AIFF, multi-stem folders, and PreSonus Studio One .song / .dawproject files.\n"
             "• AI: any OpenAI-compatible local model (Ollama/LM Studio), Gemini, or the offline engine — press Test AI.\n"
+            "• Frendo turns each idea into a paste-ready prompt pack (Style / Exclude / Title / Structure).\n"
             "• Adjust Tempo Offset (-10 to +10 BPM) before exporting .MID, Pad .WAV, or a complete Session Pack.\n",
         )
 
@@ -390,6 +408,47 @@ class SeebahDNAApp:
         self.root.clipboard_clear()
         self.root.clipboard_append(content)
         self.status_var.set("Copied blueprint text to clipboard.")
+
+    def _frendo_prompt_block(self) -> str:
+        """Ready-to-paste Frendo block for the selected idea (empty if no DNA yet)."""
+        if not self.current_dna:
+            messagebox.showwarning("No Analysis Yet", "Analyze a track or .song file first.")
+            return ""
+        idea_key = self.idea_choice_var.get()
+        try:
+            pack = prompt_pack.build_idea_pack(self.current_dna, idea_key)
+        except Exception as exc:
+            messagebox.showerror("Frendo Error", f"Could not build the prompt pack:\n{exc}")
+            return ""
+        return prompt_pack.format_field_block(pack)
+
+    def copy_frendo(self):
+        block = self._frendo_prompt_block()
+        if not block:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(block)
+        self.status_var.set("Copied Frendo prompt (Style / Exclude / Title / Structure) to clipboard.")
+
+    def export_frendo(self):
+        block = self._frendo_prompt_block()
+        if not block:
+            return
+        idea_key = self.idea_choice_var.get()
+        save_path = filedialog.asksaveasfilename(
+            defaultextension=".md",
+            initialfile=f"Frendo_Prompts_{idea_key}.md",
+            filetypes=[("Markdown File", "*.md"), ("Text File", "*.txt")],
+        )
+        if not save_path:
+            return
+        try:
+            with open(save_path, "w", encoding="utf-8") as f:
+                f.write("# FRENDO — AI Music Prompt Pack\n\n" + block + "\n")
+        except OSError as exc:
+            messagebox.showerror("Frendo Export Failed", f"Could not save the prompt pack:\n{exc}")
+            return
+        messagebox.showinfo("Frendo Prompt Exported", f"Saved prompt pack to:\n{save_path}")
 
     def run_analysis(self):
         target = self.selected_path.get()
@@ -592,11 +651,12 @@ class SeebahDNAApp:
             return
         messagebox.showinfo(
             "Session Pack Exported",
-            f"Saved 4 files ({eff_bpm} BPM) to:\n{pack_dir}\n\n"
+            f"Saved 5 files ({eff_bpm} BPM) to:\n{pack_dir}\n\n"
             f"• {os.path.basename(files['mid'])}\n"
             f"• {os.path.basename(files['wav'])}\n"
             f"• {os.path.basename(files['md'])}\n"
-            f"• {os.path.basename(files['txt'])}",
+            f"• {os.path.basename(files['txt'])}\n"
+            f"• {os.path.basename(files['frendo'])}",
         )
 
 
