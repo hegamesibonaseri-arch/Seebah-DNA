@@ -1,6 +1,6 @@
 # SEEBAH DNA — User Manual
 
-**Version 1.1.0** · Windows desktop app (Python/Tkinter) · MIT licensed
+**Version 1.1.1** · Windows desktop app (Python/Tkinter) · MIT licensed
 
 This manual is for people *using* the app. For build and contribution details see [README.md](README.md).
 
@@ -23,7 +23,7 @@ This manual is for people *using* the app. For build and contribution details se
 13. [Privacy](#13-privacy)
 14. [Troubleshooting](#14-troubleshooting)
 15. [FAQ](#15-faq)
-16. [What's new in 1.1.0](#16-whats-new-in-110)
+16. [What's new in 1.1.1](#16-whats-new-in-111)
 17. [What's new in 1.0.1](#17-whats-new-in-101)
 18. [Uninstall](#18-uninstall)
 19. [License](#19-license)
@@ -580,7 +580,16 @@ somewhere yourself.
 
 ---
 
-## 16. What's new in 1.1.0
+## 16. What's new in 1.1.1
+
+Small correctness patch on top of 1.1.0 — no behaviour change to analysis or exports.
+
+- **Docs accuracy** — the test count is now stated correctly (99 tests).
+- **Prompt wording** — the optional AI co-producer prompt no longer asks for a platform-branded prompt
+  section; it asks for *"Two Ready-to-Paste Prompt Sketches"* instead, so AI-written blueprints stay
+  tool-neutral. A regression test enforces this.
+
+### 1.1.0 — Frendo
 
 - **New: Frendo — AI music prompt pack.** Every idea now comes with a paste-ready Style / Exclude / Title
   / Structure block, available via **Copy Frendo Prompt**, **Export Frendo .md**, the session pack, and
@@ -595,7 +604,7 @@ somewhere yourself.
   ownership of AI output and the limits of the safety layer.
 - **Local AI prompt guard.** The optional AI co-producer prompt now forbids naming or imitating real
   artists and songs.
-- **Tests** grew from 78 to 97, including prompt-safety, limits, determinism and instrumental branches.
+- **Tests** grew from 78 to 98, including prompt-safety, limits, determinism and instrumental branches.
 
 ---
 

@@ -1081,6 +1081,12 @@ class TestGeminiClient(unittest.TestCase):
         self.assertIn("add congas", prompt)
         self.assertIn("Cmaj7", prompt)
 
+    def test_prompt_forbids_artist_imitation_and_platform_naming(self):
+        prompt = ai_producer.build_prompt(_sample_dna(), "add congas")
+        self.assertIn("never name, imitate or reference a real artist", prompt)
+        self.assertIn("Two Ready-to-Paste Prompt Sketches", prompt)
+        self.assertNotIn("suno", prompt.lower(), "product naming must not leak into the AI prompt")
+
     def test_falls_back_to_second_model(self):
         client = _FakeClient([RuntimeError("model overloaded"), "second model text"])
         text = ai_producer.call_gemini("prompt", client=client)
