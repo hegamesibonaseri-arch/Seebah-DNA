@@ -46,6 +46,21 @@ jobs:
       - name: Run unit tests
         run: python -m unittest test_seebah_dna.py -v
 
+      # Fails the build instead of skipping: a Tk option typo (e.g. pady=(6, 0)
+      # passed to the Frame constructor) only crashes on a real display, which
+      # is exactly what the stub-Tk unit tests cannot see.
+      - name: GUI smoke test (real window builds)
+        shell: python
+        run: |
+          import tkinter as tk
+          import app
+
+          root = tk.Tk()
+          ui = app.SeebahDNAApp(root)
+          assert callable(ui.copy_frendo) and callable(ui.export_frendo)
+          print("GUI built:", root.title(), "|", root.geometry())
+          root.destroy()
+
   build:
     name: Build SeebahDNA.exe
     needs: test
