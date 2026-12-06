@@ -52,14 +52,21 @@ jobs:
       - name: GUI smoke test (real window builds)
         shell: python
         run: |
-          import tkinter as tk
-          import app
+          import traceback
 
-          root = tk.Tk()
-          ui = app.SeebahDNAApp(root)
-          assert callable(ui.copy_frendo) and callable(ui.export_frendo)
-          print("GUI built:", root.title(), "|", root.geometry())
-          root.destroy()
+          try:
+              import tkinter as tk
+              import app
+
+              root = tk.Tk()
+              ui = app.SeebahDNAApp(root)
+              assert callable(ui.copy_frendo) and callable(ui.export_frendo)
+              print("GUI built:", root.title().encode("ascii", "replace").decode(), "|", root.geometry())
+              root.destroy()
+          except Exception:
+              detail = traceback.format_exc().replace("\n", " | ")[:1500]
+              print("::error title=GUI smoke test failed::" + detail)
+              raise
 
   build:
     name: Build SeebahDNA.exe
