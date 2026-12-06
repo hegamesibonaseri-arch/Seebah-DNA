@@ -75,7 +75,7 @@ Provide:
 1. Quick Diagnosis of Signature Sound
 2. Three New Song Blueprints (Title idea, BPM & Key, Drum/Groove twist, Instruments/VST layers, Chord Progression, Section Arrangement)
 3. Vocal Melody & Lyrical Cadence Ideas
-4. Two Ready-to-Paste Suno / Sketch Prompts
+4. Two Ready-to-Paste Prompt Sketches (for whichever AI music tool the user prefers)
 """
 
 
