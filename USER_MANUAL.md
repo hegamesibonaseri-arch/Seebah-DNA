@@ -1,6 +1,6 @@
 # SEEBAH DNA — User Manual
 
-**Version 1.0.1** · Windows desktop app (Python/Tkinter) · MIT licensed
+**Version 1.1.0** · Windows desktop app (Python/Tkinter) · MIT licensed
 
 This manual is for people *using* the app. For build and contribution details see [README.md](README.md).
 
@@ -17,14 +17,16 @@ This manual is for people *using* the app. For build and contribution details se
 7. [Reading your results](#7-reading-your-results)
 8. [The three ideas and the tempo offset](#8-the-three-ideas-and-the-tempo-offset)
 9. [Exporting](#9-exporting)
-10. [Installing an AI backend ("the API")](#10-installing-an-ai-backend-the-api)
-11. [Settings reference](#11-settings-reference)
-12. [Privacy](#12-privacy)
-13. [Troubleshooting](#13-troubleshooting)
-14. [FAQ](#14-faq)
-15. [What's new in 1.0.1](#15-whats-new-in-101)
-16. [Uninstall](#16-uninstall)
-17. [License](#17-license)
+10. [Frendo — AI music prompt pack](#10-frendo--ai-music-prompt-pack)
+11. [Installing an AI backend ("the API")](#11-installing-an-ai-backend-the-api)
+12. [Settings reference](#12-settings-reference)
+13. [Privacy](#13-privacy)
+14. [Troubleshooting](#14-troubleshooting)
+15. [FAQ](#15-faq)
+16. [What's new in 1.1.0](#16-whats-new-in-110)
+17. [What's new in 1.0.1](#17-whats-new-in-101)
+18. [Uninstall](#18-uninstall)
+19. [License](#19-license)
 
 ---
 
@@ -113,6 +115,8 @@ That is normal and fully functional — it means no AI backend was detected yet.
 4. Read the blueprint in the big text panel.
 5. Pick **Idea A / B / C**, optionally nudge the **Tempo Offset** slider, then export
    `.MID`, Pad `.WAV`, `.TXT`, or **Export Session Pack**.
+6. Want an AI-generated version elsewhere? Press **Copy Frendo Prompt** and paste it into your music
+   service — see [section 10](#10-frendo--ai-music-prompt-pack).
 
 Analysis of a 3–4 minute track typically takes a few seconds; a local AI model adds 10–60 s on CPU.
 
@@ -128,6 +132,7 @@ Analysis of a 3–4 minute track typically takes a few seconds; a local AI model
 | **Action bar** | **ANALYZE & GENERATE IDEAS** (also re-enables after a run) and **Copy Blueprint** (clipboard). |
 | **Export bar** | Idea selector (A/B/C), **Export .MID**, **Export Pad .WAV**, **Export .TXT**, **Export Session Pack**. |
 | **Tempo bar** | **Tempo Offset** slider (−10…+10 BPM), live readout, **Reset 0**. |
+| **Frendo bar** | **Copy Frendo Prompt** and **Export Frendo .md** for the selected idea — text only, no audio generated. |
 | **Blueprint panel** | The full generated text; editable, selectable, copyable. |
 | **Status bar** | Current activity, active idea/tempo/chords, and the AI source of the last run. |
 
@@ -226,7 +231,9 @@ Select an idea first; exports use the selected idea and the current tempo offset
 | **Export .MID** | 4-bar chord MIDI, 4 beats per chord, 480 PPQ, tempo baked in. Opens in any DAW. |
 | **Export Pad .WAV** | 44.1 kHz stereo pad sketch of the progression, soft attack/release, peak-limited to 0.85 so it never clips. |
 | **Export .TXT** | The blueprint text exactly as displayed (Markdown also allowed by the file dialog). |
-| **Export Session Pack** | A folder `Seebah_DNA_<idea>_<bpm>bpm` with four files (below). |
+| **Copy Frendo Prompt** | The selected idea's Style / Exclude / Title / Structure block on the clipboard. |
+| **Export Frendo .md** | That same block as a Markdown file for reference or sharing. |
+| **Export Session Pack** | A folder `Seebah_DNA_<idea>_<bpm>bpm` with five files (below). |
 
 **Session pack contents**
 
@@ -235,17 +242,80 @@ Select an idea first; exports use the selected idea and the current tempo offset
 02_Idea_A_Sister_Groove_Pad_Sketch_106bpm.wav
 03_Idea_A_Sister_Groove_Session_Sheet.md
 04_Idea_A_Sister_Groove_Full_Blueprint.txt
+05_Idea_A_Sister_Groove_Frendo_Prompts.md
 ```
 
 The session sheet contains tempo, key, chord map, arrangement map, a track checklist (your detected stems
-when available) and your producer notes.
+when available) and your producer notes. The Frendo file holds the paste-ready prompt pack for that idea.
 
 If the target folder already contains files, the app asks before overwriting. Export errors (permissions,
 disk full, no chords) are reported in a dialog instead of failing silently.
 
 ---
 
-## 10. Installing an AI backend ("the API")
+## 10. Frendo — AI music prompt pack
+
+**Frendo** is the app's prompt builder. It converts the selected idea into four plain-text fields that
+hosted AI music generators accept, so you can paste them instead of typing tags from scratch.
+
+Frendo produces **text only**. It does not call, automate, or scrape any music service, does not log in
+anywhere, and never uploads your audio. You copy the text and paste it into whatever service you use.
+
+### The four fields
+
+| Field | App limit | What goes in it |
+| :--- | :--- | :--- |
+| **Style** | 1,000 characters (target ≈300) | 8–15 comma-separated attribute tags: genre first, then key, tempo, low end, groove, instrumentation, vocal type, production. |
+| **Exclude** | 1,000 characters | Bare nouns for things you do not want — `trap, EDM drops, distorted guitars, heavy autotune`. |
+| **Title** | 100 characters | A short neutral working title built from the idea. Your source filename is stripped out. |
+| **Lyrics / Structure** | 5,000 characters | Section tags only — `[Intro]`, `[Verse 1 | Lead Vocal]`, `[Chorus | Wide Harmonies]`. No lyric lines are written, so nothing imitates an existing song. |
+
+A pack is shown for **Idea A / B / C** using the selected tempo offset, and section 3 of the blueprint
+contains the same block inline.
+
+### Copying and exporting
+
+| Button | What happens |
+| :--- | :--- |
+| **Copy Frendo Prompt** | Puts the selected idea's Style / Exclude / Title / Structure block on the clipboard. |
+| **Export Frendo .md** | Saves the block as `Frendo_Prompts_<idea>.md` (a `.txt` name works too). |
+| **Export Session Pack** | Adds `05_<idea>_<bpm>bpm_Frendo_Prompts.md` next to the MIDI, WAV, sheet and blueprint. |
+
+### How to use a pack
+
+1. Analyze a track and pick an idea.
+2. Press **Copy Frendo Prompt** (or export the file).
+3. Paste each field into the matching box on your chosen service: Style → style prompt, Exclude → the
+   negative/exclude field, Title → title, Lyrics → the lyrics or structure box.
+4. Generate there, then bring the result back to your DAW. Seebah DNA does not receive or store it.
+
+Keep the chord progression from the blueprint for your own playing — Frendo describes harmony, not a
+melody, so nothing is transcribed from the reference track.
+
+### What Frendo filters out
+
+Every tag passes through a safety layer before it is printed:
+
+- **Artist, band and producer names** from a built-in blocklist are dropped.
+- **Imitation phrasing** ("in the style of", "sounds like", "… type beat") is dropped.
+- **Your reference filename** and audio extensions are stripped, so a prompt never cites the source track.
+- **Duplicate tags** are collapsed, and descriptors are always neutral attributes (genre, instrument,
+  texture, production), never a person or a catalogue.
+- **No voice cloning** and no lyric imitation: the lyrics field is section tags only.
+
+If a tag you expected is missing, it was filtered as unsafe or as a duplicate — that is the safety layer
+working, not a bug.
+
+### Ownership and fair use
+
+Whether you own, may monetise, or may distribute anything an AI music service generates is decided by
+**that service's terms and your plan** — some tiers assign rights, others are personal-use only, and
+remixes often stay non-commercial on every tier. Check the terms before you publish. Seebah DNA is not
+affiliated with any AI music service; see [`NOTICE.md`](NOTICE.md) for the full statement.
+
+---
+
+## 11. Installing an AI backend ("the API")
 
 The app works without any AI. An AI backend only rewrites the blueprint with a real language model.
 There are four options — pick one:
@@ -399,7 +469,7 @@ AI: Local model · auto-detect · http://127.0.0.1:9/v1      |  last run: offlin
 
 ---
 
-## 11. Settings reference
+## 12. Settings reference
 
 Settings are read from **environment variables first**, then the `.env` file next to the app, then defaults.
 
@@ -432,19 +502,19 @@ Where the file lives:
 
 ---
 
-## 12. Privacy
+## 13. Privacy
 
 | Backend | What leaves your machine |
 | :--- | :--- |
 | Offline engine | Nothing |
 | Local model (Ollama/LM Studio) | Nothing; the model runs on your PC |
-| Gemini / remote endpoint | A text prompt: filename, mode, BPM, key, related keys, groove/balance/dynamics, band percentages, chord names, detected track names, and your producer notes. **Never the audio itself.** |
+| Gemini / remote endpoint | (Frendo never leaves the app — prompts are generated locally and only go where you paste them.) A text prompt: filename, mode, BPM, key, related keys, groove/balance/dynamics, band percentages, chord names, detected track names, and your producer notes. **Never the audio itself.** |
 
 The app writes only: the `.env` file (settings), and files you explicitly export.
 
 ---
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 | Symptom | Cause and fix |
 | :--- | :--- |
@@ -464,7 +534,7 @@ The app writes only: the `.env` file (settings), and files you explicitly export
 
 ---
 
-## 14. FAQ
+## 15. FAQ
 
 **Does it need an internet connection?**
 No. Only the Gemini/remote-AI options need one.
@@ -492,9 +562,44 @@ Yes, from source (§3.2). The packaged exe is Windows-only.
 **Where do my files go?**
 Nowhere automatically. You choose every export location.
 
+**Is Frendo connected to Suno (or any other AI music service)?**
+No. Frendo only writes text. It has no API integration, no login, and no automation of any music service,
+and Seebah DNA is not affiliated with or endorsed by any of them — see [`NOTICE.md`](NOTICE.md).
+
+**Can Frendo make a prompt that sounds like a specific artist?**
+No, by design. Artist, band and producer names and imitation phrasing ("in the style of", "sounds like")
+are filtered out, and the lyrics field is section tags only. Describe genre, instrumentation, mood and
+production instead.
+
+**Will Frendo write my lyrics?**
+No. It writes the *structure* (section tags), which you fill with your own words.
+
+**Does Frendo send my audio anywhere?**
+No. Prompt generation is fully local and deterministic; nothing leaves the machine unless you paste it
+somewhere yourself.
+
 ---
 
-## 15. What's new in 1.0.1
+## 16. What's new in 1.1.0
+
+- **New: Frendo — AI music prompt pack.** Every idea now comes with a paste-ready Style / Exclude / Title
+  / Structure block, available via **Copy Frendo Prompt**, **Export Frendo .md**, the session pack, and
+  section 3 of the blueprint.
+- **Safety layer.** Artist blocklist, imitation-phrase filtering, reference-filename stripping, tag
+  de-duplication and hard character limits run on every prompt (`prompt_safety.py`).
+- **Instrumental-aware prompts.** When no vocal stems are detected the Style field drops singer tags, the
+  Exclude field adds `vocals, singing`, and the structure becomes `[Intro | Instrumental]`.
+- **Session packs are now five files** — the Frendo prompt pack ships alongside the MIDI, WAV, session
+  sheet and blueprint.
+- **Clear scope notice.** New [`NOTICE.md`](NOTICE.md) covers independence, trademarks, the no-API policy,
+  ownership of AI output and the limits of the safety layer.
+- **Local AI prompt guard.** The optional AI co-producer prompt now forbids naming or imitating real
+  artists and songs.
+- **Tests** grew from 78 to 96, including prompt-safety, limits, determinism and instrumental branches.
+
+---
+
+## 17. What's new in 1.0.1
 
 - **Correct flat-key handling** — `Bb Major`, `Eb Minor`, `Db Major` now produce the right related keys and
   chords instead of silently falling back to A Minor.
@@ -514,7 +619,7 @@ Nowhere automatically. You choose every export location.
 
 ---
 
-## 16. Uninstall
+## 18. Uninstall
 
 1. Delete `SeebahDNA.exe` (and its folder).
 2. Delete the `.env` file next to it if you saved an API key there.
@@ -525,7 +630,7 @@ No registry entries, services, or background processes are installed by this app
 
 ---
 
-## 17. License
+## 19. License
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 hegamesibonaseri-arch.
 

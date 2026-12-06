@@ -14,6 +14,8 @@ try:
 except ImportError:
     BUNDLED_GEMINI_API_KEY = ""
 
+APP_VERSION = "1.1.0"
+
 ENV_KEY_NAME = "GEMINI_API_KEY"
 
 # Local / OpenAI-compatible assistant settings (Ollama, LM Studio, llama.cpp,

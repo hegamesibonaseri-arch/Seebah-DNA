@@ -6,6 +6,8 @@ from datetime import datetime
 import numpy as np
 import soundfile as sf
 
+import prompt_pack
+
 NOTE_TO_PC = {
     "C": 0, "C#": 1, "DB": 1,
     "D": 2, "D#": 3, "EB": 3,
@@ -275,8 +277,9 @@ def export_session_pack(
     wav_path = os.path.join(out_dir, f"02_{slug}_Pad_Sketch_{bpm_tag}.wav")
     md_path = os.path.join(out_dir, f"03_{slug}_Session_Sheet.md")
     txt_path = os.path.join(out_dir, f"04_{slug}_Full_Blueprint.txt")
+    frendo_path = os.path.join(out_dir, f"05_{slug}_Frendo_Prompts.md")
 
-    clobbered = [p for p in (mid_path, wav_path, md_path, txt_path) if os.path.exists(p)]
+    clobbered = [p for p in (mid_path, wav_path, md_path, txt_path, frendo_path) if os.path.exists(p)]
 
     export_progression_midi(chords, bpm, mid_path)
     export_progression_preview_wav(chords, bpm, wav_path)
@@ -351,10 +354,15 @@ def export_session_pack(
     with open(txt_path, "w", encoding="utf-8") as f:
         f.write(full_blueprint_text.strip() + "\n")
 
+    frendo_text = prompt_pack.format_field_block(prompt_pack.build_idea_pack(dna, idea_key))
+    with open(frendo_path, "w", encoding="utf-8") as f:
+        f.write("# FRENDO — AI Music Prompt Pack\n\n" + frendo_text + "\n")
+
     return {
         "mid": mid_path,
         "wav": wav_path,
         "md": md_path,
         "txt": txt_path,
+        "frendo": frendo_path,
         "overwritten": clobbered,
     }
