@@ -14,7 +14,7 @@ try:
 except ImportError:
     BUNDLED_GEMINI_API_KEY = ""
 
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 
 ENV_KEY_NAME = "GEMINI_API_KEY"
 

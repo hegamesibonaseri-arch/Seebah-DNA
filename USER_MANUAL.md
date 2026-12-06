@@ -1,6 +1,6 @@
 # SEEBAH DNA — User Manual
 
-**Version 1.1.1** · Windows desktop app (Python/Tkinter) · MIT licensed
+**Version 1.1.2** · Windows desktop app (Python/Tkinter) · MIT licensed
 
 This manual is for people *using* the app. For build and contribution details see [README.md](README.md).
 
@@ -23,7 +23,7 @@ This manual is for people *using* the app. For build and contribution details se
 13. [Privacy](#13-privacy)
 14. [Troubleshooting](#14-troubleshooting)
 15. [FAQ](#15-faq)
-16. [What's new in 1.1.1](#16-whats-new-in-111)
+16. [What's new in 1.1.2](#16-whats-new-in-112)
 17. [What's new in 1.0.1](#17-whats-new-in-101)
 18. [Uninstall](#18-uninstall)
 19. [License](#19-license)
@@ -531,6 +531,10 @@ The app writes only: the `.env` file (settings), and files you explicitly export
 | Local model is very slow / times out | Use `llama3.2:3b`, close other apps, or raise `SEEBAH_AI_TIMEOUT`. |
 | `ModuleNotFoundError: No module named 'tkinter'` | Linux: `sudo apt install python3-tk`. |
 | App starts but analysis seems stuck | Long stems folders take a while; the status bar shows progress state. Files over 180 s are truncated by design. |
+| App closes instantly with `TclError: bad screen distance` | A layout option was passed to a widget instead of `.pack()`; fixed in 1.1.2 — use the current release. |
+| Bottom of the window is cut off | Fixed in 1.1.2 — the window clamps to your screen size now. |
+| **Copy Frendo Prompt** says "No Analysis Yet" | Analyze a track first — Frendo builds from the current DNA. |
+| A tag is missing from the Frendo prompt | It was filtered as an artist name, imitation phrasing, or duplicate. |
 
 ---
 
@@ -580,14 +584,25 @@ somewhere yourself.
 
 ---
 
-## 16. What's new in 1.1.1
+## 16. What's new in 1.1.2
 
-Small correctness patch on top of 1.1.0 — no behaviour change to analysis or exports.
+**Fixes a crash on launch that affected every build since v1.0.1.**
 
-- **Docs accuracy** — the test count is now stated correctly (99 tests).
-- **Prompt wording** — the optional AI co-producer prompt no longer asks for a platform-branded prompt
-  section; it asks for *"Two Ready-to-Paste Prompt Sketches"* instead, so AI-written blueprints stay
-  tool-neutral. A regression test enforces this.
+- **Startup crash fixed** — one row of the AI controls passed `pady=(6, 0)` to the widget constructor
+  instead of to `.pack()`. Tk reads that as the screen distance `"6 0"` and aborts with
+  `TclError: bad screen distance "6 0"` before the window appears. The padding moved to the layout call.
+- **Static GUI guards** — the test suite now parses `app.py` for layout options passed to widget
+  constructors, so this class of crash fails CI instead of reaching a release.
+- **Window fits small screens** — the window now clamps to the actual screen (with a 720×520 floor)
+  instead of a fixed 980×880, so the export row is not hidden under the taskbar on 768 px-tall laptops.
+- **GUI smoke test** — when a display is available the suite builds the real window, so a broken UI
+  fails the build.
+
+### 1.1.1
+
+- **Prompt wording** — the optional AI co-producer prompt asks for *"Two Ready-to-Paste Prompt Sketches"*
+  instead of a platform-branded section, so AI-written blueprints stay tool-neutral.
+- **Docs accuracy** — test counts corrected.
 
 ### 1.1.0 — Frendo
 

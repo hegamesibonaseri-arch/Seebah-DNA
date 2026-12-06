@@ -10,6 +10,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import pathlib
+
 import ai_producer
 import prompt_pack
 import prompt_safety
@@ -747,6 +749,117 @@ class TestFrendoPack(unittest.TestCase):
         pack = prompt_pack.build_pack({"bpm": 100, "key": "A Minor"})
         self.assertEqual(list(pack), ["idea_a"])
         self.assertIn("100", pack["idea_a"]["style"])
+
+
+
+
+_GEOMETRY_OPTIONS = {
+    "padx", "pady", "bd", "borderwidth", "width", "height",
+    "wraplength", "ipadx", "ipady", "indicatoron",
+}
+
+try:  # tkinter itself may be missing (slim Linux images, no python3-tk)
+    import tkinter as _tk
+
+    TK_IMPORTABLE = True
+except Exception:  # pragma: no cover - depends on the machine
+    _tk = None
+    TK_IMPORTABLE = False
+
+TK_DISPLAY_AVAILABLE = False
+if TK_IMPORTABLE:  # Tk also needs a display; CI on Windows has one
+    try:
+        _probe = _tk.Tk()
+        _probe.destroy()
+        TK_DISPLAY_AVAILABLE = True
+    except Exception:  # pragma: no cover - headless machine
+        TK_DISPLAY_AVAILABLE = False
+
+
+class TestGuiSourceSafety(unittest.TestCase):
+    """Static guards for Tk option mistakes that crash the app at startup.
+
+    A stub Tk in tests accepts any keyword, so these checks parse the real
+    source instead: geometry options such as padx/pady take ONE screen
+    distance, never a tuple. Passing ``pady=(6, 0)`` to a widget constructor
+    raises ``TclError: bad screen distance "6 0"`` on a real display.
+    """
+
+    FILES = ("app.py", "mockup_seebah_dna.py")
+
+    def test_no_tuple_geometry_options_in_widget_constructors(self):
+        import ast
+
+        for filename in self.FILES:
+            with self.subTest(file=filename):
+                source = pathlib.Path(filename).read_text(encoding="utf-8")
+                offenders = []
+                for node in ast.walk(ast.parse(source)):
+                    if (
+                        isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "tk"
+                    ):
+                        for kw in node.keywords:
+                            if kw.arg in _GEOMETRY_OPTIONS and isinstance(kw.value, (ast.Tuple, ast.List)):
+                                offenders.append(f"line {node.lineno}: tk.{node.func.attr}({kw.arg}=...)")
+                self.assertEqual(offenders, [], f"{filename} passes tuples to widget options")
+
+    def test_frendo_bar_and_handlers_exist_in_source(self):
+        source = pathlib.Path("app.py").read_text(encoding="utf-8")
+        for needle in ("Copy Frendo Prompt", "Export Frendo .md", "def copy_frendo", "def export_frendo"):
+            self.assertIn(needle, source)
+
+
+@unittest.skipUnless(TK_IMPORTABLE, "tkinter not installed")
+class TestWindowGeometry(unittest.TestCase):
+    def test_geometry_clamps_to_small_screens(self):
+        import app
+
+        class FakeRoot:
+            def __init__(self, width, height):
+                self.width, self.height = width, height
+
+            def winfo_screenwidth(self):
+                return self.width
+
+            def winfo_screenheight(self):
+                return self.height
+
+        self.assertEqual(app._initial_geometry(FakeRoot(1920, 1080)), "980x880")
+        self.assertEqual(app._initial_geometry(FakeRoot(1366, 768)), "980x648")
+        self.assertEqual(app._initial_geometry(FakeRoot(0, 0)), "980x880")
+        tiny = app._initial_geometry(FakeRoot(800, 600))
+        width, height = (int(v) for v in tiny.split("x"))
+        self.assertGreaterEqual(width, 720)
+        self.assertGreaterEqual(height, 520)
+
+    def test_geometry_survives_missing_screen_info(self):
+        import app
+
+        class BrokenRoot:
+            def winfo_screenwidth(self):
+                raise RuntimeError("no display")
+
+        self.assertEqual(app._initial_geometry(BrokenRoot()), "980x880")
+
+
+@unittest.skipUnless(TK_DISPLAY_AVAILABLE, "no Tk display available")
+class TestGuiSmoke(unittest.TestCase):
+    def test_window_builds_with_frendo_controls(self):
+        import app
+
+        root = _tk.Tk()
+        try:
+            ui = app.SeebahDNAApp(root)
+            self.assertTrue(callable(ui.copy_frendo))
+            self.assertTrue(callable(ui.export_frendo))
+            self.assertTrue(callable(ui._frendo_prompt_block))
+            self.assertEqual(ui.current_dna, None)
+            self.assertIn("SEEBAH DNA", root.title())
+        finally:
+            root.destroy()
 
 
 
