@@ -27,11 +27,30 @@ from settings import (
 )
 
 
+def _initial_geometry(root, width: int = 980, height: int = 880) -> str:
+    """Window size that always fits the screen it is opened on.
+
+    Fixed 980x880 used to run off small laptop displays (and hid the export
+    buttons under the taskbar). Clamp to the real screen, keeping a usable
+    minimum so the layout does not collapse.
+    """
+    try:
+        screen_w = int(root.winfo_screenwidth())
+        screen_h = int(root.winfo_screenheight())
+    except Exception:
+        return f"{width}x{height}"
+    if screen_w > 200:
+        width = min(width, screen_w - 80)
+    if screen_h > 200:
+        height = min(height, screen_h - 120)
+    return f"{max(width, 720)}x{max(height, 520)}"
+
+
 class SeebahDNAApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(f"SEEBAH DNA v{APP_VERSION} — Song Analyzer & Creative Studio")
-        self.root.geometry("980x880")
+        self.root.geometry(_initial_geometry(self.root))
         self.root.minsize(780, 640)
         self.root.configure(bg="#0D1117")
 
@@ -130,8 +149,8 @@ class SeebahDNAApp:
         tk.Entry(api_row, textvariable=self.api_key_var, show="*", bg="#0D1117", fg=TEXT_MAIN, insertbackground=GOLD, font=("Segoe UI", 9), width=32, relief="flat").pack(side="left", padx=8, ipady=3)
         tk.Button(api_row, text="Save AI Settings", command=self.save_key, bg="#21262D", fg=GOLD, font=("Segoe UI", 8, "bold"), relief="flat", padx=10, pady=3, cursor="hand2").pack(side="left")
 
-        ai_row = tk.Frame(opts_card, bg=BG_CARD, pady=(6, 0))
-        ai_row.pack(fill="x")
+        ai_row = tk.Frame(opts_card, bg=BG_CARD)
+        ai_row.pack(fill="x", pady=(6, 0))
 
         tk.Label(ai_row, text="Local AI endpoint:", font=("Segoe UI", 9), fg=TEXT_MUTED, bg=BG_CARD).pack(side="left")
         tk.Entry(ai_row, textvariable=self.ai_endpoint_var, bg="#0D1117", fg=TEXT_MAIN, insertbackground=GOLD, font=("Segoe UI", 9), width=26, relief="flat").pack(side="left", padx=6, ipady=3)

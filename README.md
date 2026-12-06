@@ -148,7 +148,7 @@ python -m unittest test_seebah_dna.py -v
 python -m compileall analyzer.py app.py ai_producer.py midi_audio_exporter.py settings.py studio_one_reader.py prompt_pack.py prompt_safety.py
 ```
 
-99 tests cover key parsing/spelling for all 24 keys, chord voicing and naming, key estimation, input
+104 tests cover key parsing/spelling for all 24 keys, chord voicing and naming, key estimation, input
 dispatch (missing/unsupported/corrupt/nested/recursive folders), exporter validation and MIDI structure,
 `.song` reader hardening, session-pack overwrite reporting, `.env` round-trips and permissions, offline
 blueprint robustness, Gemini model fallback, and the local AI backend exercised against a real
@@ -156,6 +156,8 @@ OpenAI-compatible HTTP server (endpoint normalisation, model auto-detection, bea
 responses, error messages, backend precedence, and offline fallback). The Frendo suite covers the artist
 blocklist and imitation regexes, filename stripping, tag sanitising, character limits, instrumental vs
 vocal branches, determinism, and the pack's presence in both the blueprint and the session pack.
+GUI guards parse the Tk source for options that crash on a real display (a tuple passed to `padx`/`pady`
+becomes the invalid screen distance `"6 0"`), and a smoke test builds the window when a display exists.
 
 ## Releases (`v*` version tags)
 
