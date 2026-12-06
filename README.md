@@ -6,6 +6,9 @@ Point it at a master, a stem folder, or a PreSonus Studio One project and it ret
 mix-balance DNA plus three fresh song directions with chord progressions you can export as MIDI, a warm pad
 WAV, or a full session pack (`.mid` + `.wav` + session sheet `.md` + blueprint `.txt`).
 
+📖 **[User manual → USER_MANUAL.md](USER_MANUAL.md)** — install, screen walkthrough, reading results, exports,
+AI backend setup (Ollama / Gemini), settings and troubleshooting.
+
 ## Requirements
 
 - Python 3.10+ (CI builds and tests on 3.11)
