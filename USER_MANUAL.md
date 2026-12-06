@@ -595,7 +595,7 @@ somewhere yourself.
   ownership of AI output and the limits of the safety layer.
 - **Local AI prompt guard.** The optional AI co-producer prompt now forbids naming or imitating real
   artists and songs.
-- **Tests** grew from 78 to 96, including prompt-safety, limits, determinism and instrumental branches.
+- **Tests** grew from 78 to 97, including prompt-safety, limits, determinism and instrumental branches.
 
 ---
 
