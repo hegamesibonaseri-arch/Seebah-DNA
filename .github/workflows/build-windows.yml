@@ -52,7 +52,12 @@ jobs:
       - name: GUI smoke test (real window builds)
         shell: python
         run: |
+          import os
+          import sys
           import traceback
+
+          # shell: python runs the script from a temp dir, so add the checkout.
+          sys.path.insert(0, os.getcwd())
 
           try:
               import tkinter as tk
